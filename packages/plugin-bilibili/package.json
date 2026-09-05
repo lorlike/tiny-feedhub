@@ -1,0 +1,21 @@
+{
+  "name": "@tiny-feedhub/plugin-bilibili",
+  "version": "0.1.0",
+  "description": "Bilibili route group for tiny-feedhub (wbi signed)",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@tiny-feedhub/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@tiny-feedhub/core": "workspace:^",
+    "typescript": "^5.6.0"
+  }
+}

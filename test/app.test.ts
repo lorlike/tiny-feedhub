@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CacheLike, KVLike, RuntimeEnv } from '@tiny-feedhub/core'
+import { definePlugin, type CacheLike, type KVLike, type RuntimeEnv } from '@tiny-feedhub/core'
 import { best } from '@tiny-feedhub/plugin-hackernews'
 import { createApp } from '../src/app'
 import { createRegistry } from '../src/registry'
@@ -212,5 +212,35 @@ describe('cache fallback', () => {
     fetchMock.mockRejectedValue(new Error('upstream down'))
     const res = await app.request('https://feed.test/hackernews/best')
     expect(res.status).toBe(502)
+  })
+})
+
+describe('renderer wiring', () => {
+  it('passes render opts (cookies) through to the platform renderer', async () => {
+    const render = vi.fn(async () => 'irrelevant')
+    const env: RuntimeEnv = {
+      secrets: {},
+      cache: null,
+      kv: null,
+      waitUntil: () => {},
+      renderer: { render },
+    }
+    const registry = createRegistry()
+    registry.use(
+      definePlugin({
+        name: 'test/render',
+        path: '/test/render',
+        load: async (ctx) => {
+          await ctx.renderPage!('https://example.com/page', { cookies: 'a=b' })
+          return { title: 't', link: 'l', items: [] }
+        },
+      }),
+    )
+    const app = createApp(() => env, registry)
+
+    const res = await app.request('https://feed.test/test/render')
+    expect(res.status).toBe(200)
+    // 回归防护：renderPage 必须把 opts（cookies）透传给平台渲染器
+    expect(render).toHaveBeenCalledWith('https://example.com/page', { cookies: 'a=b' })
   })
 })

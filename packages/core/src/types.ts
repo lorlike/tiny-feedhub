@@ -37,8 +37,13 @@ export interface KVLike {
   put(key: string, value: string, ttlSeconds: number): Promise<void>
 }
 
+export interface RenderOptions {
+  /** 以 Cookie 注入浏览器上下文（按渲染目标域名生效），用于需要登录态/设备信任链的站点 */
+  cookies?: string
+}
+
 export interface Renderer {
-  render(url: string): Promise<string>
+  render(url: string, opts?: RenderOptions): Promise<string>
 }
 
 export interface UpstreamInit extends RequestInit {
@@ -73,7 +78,7 @@ export interface RouteContext {
   env: RuntimeEnv
   fetch: UpstreamFetch
   parseHtml(res: Response): Promise<CheerioAPI>
-  renderPage?(url: string): Promise<string>
+  renderPage?(url: string, opts?: RenderOptions): Promise<string>
   log: Logger
 }
 

@@ -139,7 +139,8 @@ export function createApp(getEnv: EnvFactory, registry: Registry): Hono {
       env,
       fetch: upstream,
       parseHtml,
-      renderPage: renderer === null ? undefined : (target) => renderer.render(target),
+      renderPage:
+        renderer === null ? undefined : (target, opts) => renderer.render(target, opts),
       log,
     }
 

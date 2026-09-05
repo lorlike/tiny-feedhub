@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@tiny-feedhub/core": "workspace:*",
+    "@tiny-feedhub/plugin-bilibili": "workspace:*",
     "@tiny-feedhub/plugin-hackernews": "workspace:*",
     "hono": "^4.7.0"
   },

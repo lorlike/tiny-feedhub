@@ -10,7 +10,7 @@
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | 架构蓝图：模块、接口、数据流、缓存策略 |
 | [docs/plugin-guide.md](./docs/plugin-guide.md) | 插件开发指南（加路由必读） |
 
-## 当前状态（M0 已实现，线上部署待执行）
+## 当前状态（M0 ✅ / M1 ✅）
 
 - 两层缓存：Cache API（L1，免费无配额压力）→ KV（L2，仅回源写入），TTL ±10% 抖动，回源失败回退旧值（stale-if-error）
 - ETag / Last-Modified → 304：Miniflux 轮询命中时近乎零成本
@@ -18,6 +18,7 @@
 - RSSHub 兼容：已装配路由的路径结构与 RSSHub 一致，输出 RSS 2.0，支持 `limit` / `filter` / `filterout`
 - 结构化 JSON 日志；凭证缺失/失效（`cred_missing` / `cred_expired`）单独标记
 - 插件未装配不进 bundle（tree-shaking），`pnpm check:size` 审查体积
+- **M1 bilibili**：`/bilibili/user/video/:uid`。CF 出口 IP 被 bilibili WAF 硬封锁，故经 CF Browser Rendering（真 Chrome + Cookie 注入）渲染 nav/arc/search 端点取数；wbi 签名本地实现（混淆表与线上 JS 核对）；wbi key KV 缓存 12h；非渲染环境自动降级为直连路径。两个订阅 UID 已在 CF 线上验证
 
 ## 环境要求
 
@@ -28,7 +29,7 @@
 
 ```bash
 pnpm install
-pnpm test          # 43 个测试：core 单测 + 插件 fixture + host 集成
+pnpm test          # 58 个测试：core 单测 + 插件 fixture + host 集成（另有真实联调测试，需 RUN_REAL_TESTS=1 + BILIBILI_COOKIE）
 pnpm typecheck
 cp dev.vars.example .dev.vars   # 本地 Secrets（已 gitignore）
 pnpm dev           # wrangler dev，KV 用本地模拟
@@ -46,7 +47,15 @@ http://localhost:8787/dev-access-key/hackernews/best
 pnpm wrangler login
 pnpm wrangler kv namespace create CACHE   # 把输出的 id 填入 wrangler.jsonc
 pnpm wrangler secret put ACCESS_KEY       # 自定义访问 token
+pnpm wrangler secret put BILIBILI_COOKIE  # bilibili 路由必需：浏览器完整 Cookie（见下）
+pnpm wrangler secret put RENDERER_ACCOUNT_ID   # CF 账户 ID（whoami 输出）
+pnpm wrangler secret put RENDERER_API_TOKEN    # API Token（My Profile → API Tokens → 自定义，权限 Account→Browser Rendering→Edit）
 pnpm deploy
+```
+
+> **bilibili 路由依赖渲染器**：bilibili WAF 对 Cloudflare 出口 IP 硬封锁，普通 fetch 无法访问其 API。
+> Worker 会改走 CF Browser Rendering（真 Chrome 执行 gaia 挑战 + 注入 Cookie）拿到数据，
+> 因此 `RENDERER_ACCOUNT_ID` / `RENDERER_API_TOKEN` 未配置时 bilibili 路由会返回 429。
 ```
 
 部署后验证：
@@ -62,6 +71,7 @@ curl -i "https://tiny-feedhub.<你的子域>.workers.dev/<ACCESS_KEY>/hackernews
 
 ```
 https://tiny-feedhub.<子域>.workers.dev/<ACCESS_KEY>/hackernews/best
+https://tiny-feedhub.<子域>.workers.dev/<ACCESS_KEY>/bilibili/user/video/206214
 https://tiny-feedhub.<子域>.workers.dev/hackernews/best?key=<ACCESS_KEY>
 ```
 
@@ -86,9 +96,11 @@ https://tiny-feedhub.<子域>.workers.dev/hackernews/best?key=<ACCESS_KEY>
 |---|---|---|
 | `CACHE` | `wrangler.jsonc` KV binding | L2 缓存；本地 dev 自动用模拟 |
 | `ACCESS_KEY` | Secret | 访问 token；未设置 = 公开 |
-| `BILIBILI_COOKIE` | Secret | Bilibili 路由凭证（M1） |
+| `BILIBILI_COOKIE` | Secret | bilibili 路由必需。建议浏览器完整 Cookie 中的精选字段（buvid3/buvid4/b_nut/_uuid/buvid_fp/SESSDATA/bili_jct/DedeUserID/DedeUserID__ckMd5/bili_ticket/b_lsid）；失效时该路由 503（`cred_expired`） |
+| `RENDERER_ACCOUNT_ID` | Secret | CF 账户 ID，启用 Browser Rendering 渲染器 |
+| `RENDERER_API_TOKEN` | Secret | API Token（权限：Account → Browser Rendering → Edit）；免费计划可用，有限流由渲染器内部重试消化 |
 | `ZHIHU_COOKIE` | Secret | 知乎路由凭证（M2） |
-| `RENDERER_ENDPOINT` / `RENDERER_TOKEN` | Secret | 外部渲染后端（M3） |
+| `RENDERER_ENDPOINT` | Secret | 外部渲染后端（Browserless 等，备用路线，未实现） |
 
 ## 免费额度预算（个人规模）
 
@@ -104,7 +116,8 @@ src/                        host：Hono app、registry、平台适配、装配�
   platform/                 cloudflare.ts / vercel.ts
   middleware/               auth、conditional（304）
 packages/core/              @tiny-feedhub/core：插件契约、两层缓存、fetch 封装、RSS 生成、MD5
-packages/plugin-hackernews/ 路由组插件示例（/hackernews/best）
+packages/plugin-hackernews/ 路由组插件（/hackernews/best）
+packages/plugin-bilibili/   路由组插件（/bilibili/user/video/:uid，wbi 签名）
 api/                        Vercel Edge 入口（M4 实测）
 test/                       host 集成测试（鉴权/缓存/304/stale）
 docs/                       插件开发指南

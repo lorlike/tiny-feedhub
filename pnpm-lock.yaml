@@ -11,6 +11,9 @@ importers:
       '@tiny-feedhub/core':
         specifier: workspace:*
         version: link:packages/core
+      '@tiny-feedhub/plugin-bilibili':
+        specifier: workspace:*
+        version: link:packages/plugin-bilibili
       '@tiny-feedhub/plugin-hackernews':
         specifier: workspace:*
         version: link:packages/plugin-hackernews
@@ -40,6 +43,15 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.13.3
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+
+  packages/plugin-bilibili:
+    devDependencies:
+      '@tiny-feedhub/core':
+        specifier: workspace:^
+        version: link:../core
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
