@@ -1,0 +1,21 @@
+{
+  "name": "@tiny-feedhub/core",
+  "version": "0.1.0",
+  "description": "Platform-agnostic core for tiny-feedhub: plugin contract, cache, upstream fetch, RSS builder",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.6.0"
+  }
+}

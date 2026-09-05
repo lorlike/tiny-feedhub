@@ -1,0 +1,29 @@
+{
+  "name": "tiny-feedhub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tiny RSS feed generator (RSSHub replacement) for serverless, consumed by Miniflux",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:vercel": "vercel dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && pnpm -r --if-present run typecheck",
+    "deploy": "wrangler deploy",
+    "check:size": "wrangler deploy --dry-run --outdir dist"
+  },
+  "dependencies": {
+    "@tiny-feedhub/core": "workspace:*",
+    "@tiny-feedhub/plugin-hackernews": "workspace:*",
+    "hono": "^4.7.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0",
+    "wrangler": "^4.0.0"
+  }
+}
