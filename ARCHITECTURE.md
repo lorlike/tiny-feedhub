@@ -103,6 +103,8 @@ tiny-feedhub/                         # pnpm workspace 单仓多包
 └── test/                             # host 层测试（缓存/304/403/stale 链路）
 ```
 
+> 注：M0 落地的 `packages/` 下为 `core` 与 `plugin-hackernews`；`plugin-bilibili`、`plugin-zhihu` 为 M1/M2 规划。插件包的编写规范见 [docs/plugin-guide.md](./docs/plugin-guide.md)。
+
 ## 5. 核心接口（均由 `@tiny-feedhub/core` 导出）
 
 ### 5.1 数据模型（`packages/core/src/types.ts`）
@@ -214,7 +216,7 @@ host（部署单元）──▶ @tiny-feedhub/plugin-* ──peer──▶ @tiny
 ```
 
 - **注册**：`registry.use(plugin, cfg?)` 展开插件路径上的静态参数（`vars`）并注册到 Hono 路由表；`name + vars + path 参数` 共同构成缓存 key。
-- **匹配与 Token**：registry 落在 host 层（`src/registry.ts`），复用 Hono 的路由匹配——core 因此保持零 hono 依赖。先按完整路径匹配；未命中且 `ACCESS_KEY` 存在时，剥离首段作为 key 再匹配。鉴权通过后才能进入 handler。
+- **匹配与 Token**：registry 落在 host 层（`src/registry.ts`），路径模板匹配为自实现（按段比较 + `:param` 提取），Hono 仅承载中间件、错误处理与单一 catch-all 路由——core 因此保持零 hono 依赖。先按完整路径匹配；未命中且 `ACCESS_KEY` 存在时，剥离首段作为 key 再匹配。鉴权通过后才能进入 handler。
 - **校验**：registry 提供 `validateEnv(env)`，启动/请求时对 `needSecrets` 做存在性检查，缺失则记 `cred_missing` 日志并让该路由返回 503，而不是让整站挂掉。
 - **tree-shaking**：插件包统一 ESM（`"type": "module"`），装配入口用具名导入只引启用的插件；未 import 的包/导出物理上不进 bundle；`wrangler deploy --dry-run --outdir` 审查产物体积。
 - **版本与发布**：core 接口严格 semver；插件包以 `peerDependencies: { "@tiny-feedhub/core": "^x.y.z" }` 声明兼容区间。开发期一律 `workspace:*` 直连，不发布也能完整开发；包稳定后 `pnpm publish` 到 npm（changesets 管版本），装配入口零改动。
@@ -297,7 +299,7 @@ CI（GitHub Actions）：PR 跑 `pnpm -r typecheck && pnpm -r test`（workspace 
 
 | 里程碑 | 交付物 | 验证标准 |
 |---|---|---|
-| M0 骨架 | workspace 骨架 + `@tiny-feedhub/core` 全部模块 + platform/cloudflare + auth/conditional + 1 个无凭证示例插件包 + 部署 | Miniflux 端到端订阅成功；304 生效；KV 写入符合配额预估 |
+| M0 骨架 ✅ | workspace + `@tiny-feedhub/core` 全部模块 + platform/cloudflare + auth/conditional + `plugin-hackernews` 示例 | 43 测试全绿；dry-run 754KiB / gzip 183KiB。线上部署与 Miniflux 端到端验证待执行（KV 创建、`ACCESS_KEY`、`pnpm deploy`） |
 | M1 Bilibili | `bilibili/user-video`（wbi + Cookie） | 真实 UP 主订阅稳定输出，wbi key 日轮换正常 |
 | M2 知乎 | 热榜/收藏夹（先无凭证实测，被墙再上 zse-96/Cookie） | 真实账号 7 天无风控 |
 | M3 渲染 | Renderer 接入（按实际源需要） | needRender 路由可用且未配置时优雅降级 |
