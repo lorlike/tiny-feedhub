@@ -250,11 +250,16 @@ host（部署单元）──▶ @tiny-feedhub/plugin-* ──peer──▶ @tiny
 - **Bilibili wbi**：插件包内私有模块 `packages/plugin-bilibili/src/wbi.ts`。key 从 nav 接口获取，按 mixinKeyEncTab 重排后与 MD5 组合签名；wbi key 按「当日到期」缓存在 KV（key 每日轮换，缓存读写各 1 次/天，配额可忽略）。
 - **失效告警**：凭证类失败抛 `CredentialError`（HTTP 503），日志带 `cred_expired: true` 与路由名；Cookie 过期靠 `wrangler tail` / 日志台看到明确信号后手动更换。
 
-## 10. 渲染后端
+## 10. 渲染后端（src/browser/ 独立模块）
 
-- 接口：`Renderer.render(url) → HTML`。两个实现：`browser-rendering.ts`（CF binding + Puppeteer）与 `http-endpoint.ts`（Browserless / 自建 headless，POST 换 HTML）。
+- 接口：`Renderer.render(url, opts?) → 渲染后文本`，`opts.cookies` 由插件从 Secrets 传入，渲染器负责注入浏览器上下文（Cookie domain 取注册域——gaia 挑战需要跨子域 Cookie，host-only 会导致 -352）。
+- 驱动可插拔，`createRenderer(secrets)` 按配置自动选择：
+  - **browserless**：自建 Playwright/Puppeteer Docker 服务（ghcr.io/browserless/chromium 等）的标准 `POST {endpoint}/content` 契约；`RENDERER_ENDPOINT`（+可选 `RENDERER_TOKEN`）即启用，配置后优先于 CF 驱动。Worker→自建服务需公网可达且 HTTPS（可用 Cloudflare Tunnel）。
+  - **cf-browser-rest**：Cloudflare Browser Rendering REST（免费计划每天 10 分钟浏览器时间、1 次/10s 限流，驱动内部重试消化 2001）。
+  - `RENDERER_DRIVER=browserless|cf-browser-rest|off` 显式覆盖；都未配置 → `null`。
 - `needRender: true` 的插件在 `env.renderer === null` 时直接抛 `RenderUnavailable`（503），错误信息说明如何配置，绝不让请求挂在无限等待上。
 - 渲染路由的 TTL 必须显式设长（渲染成本高），并在 `upstream` 层施加更紧的超时。
+- 插件侧双路径策略（以 bilibili 为例）：`ctx.renderPage` 存在（配置了渲染器）→ 渲染路径；否则自动降级为直连 fetch 路径（适用于本机 dev 等未被 bilibili WAF 封锁的出口）。
 
 ## 11. 错误处理与可观测
 

@@ -54,8 +54,21 @@ pnpm deploy
 ```
 
 > **bilibili 路由依赖渲染器**：bilibili WAF 对 Cloudflare 出口 IP 硬封锁，普通 fetch 无法访问其 API。
-> Worker 会改走 CF Browser Rendering（真 Chrome 执行 gaia 挑战 + 注入 Cookie）拿到数据，
-> 因此 `RENDERER_ACCOUNT_ID` / `RENDERER_API_TOKEN` 未配置时 bilibili 路由会返回 429。
+> Worker 会改走渲染器（真浏览器执行 gaia 挑战 + 注入 Cookie）拿到数据，
+> 未配置任何渲染器时 bilibili 路由会返回 429。
+
+### 浏览器渲染模块（src/browser/）
+
+独立模块，双平台通用，驱动可插拔，按环境变量自动选择（自建服务的 Docker Compose 部署文档见 [docs/browser-docker.md](./docs/browser-docker.md)）：
+
+| 驱动 | 触发配置 | 说明 |
+|---|---|---|
+| `browserless`（自建） | `RENDERER_ENDPOINT`（可选 `RENDERER_TOKEN`） | 你的服务器上的 Playwright/Puppeteer Docker 服务（ghcr.io/browserless/chromium 等），标准契约 `POST {endpoint}/content`，请求体 `{url, waitForTimeout, cookies}`，响应为渲染后文本 |
+| `cf-browser-rest`（托管） | `RENDERER_ACCOUNT_ID` + `RENDERER_API_TOKEN` | Cloudflare Browser Rendering REST，免费计划每天 10 分钟浏览器时间、限速 1 次/10s |
+
+`RENDERER_DRIVER` 可显式指定 `browserless` / `cf-browser-rest` / `off` 覆盖自动检测（默认：配了 `RENDERER_ENDPOINT` 用自建，否则用 CF）。
+
+自建服务注意事项：Worker 在 Cloudflare 边缘发起请求，服务需公网可达（你已有 Tunnel，加一条 Public Hostname 指向容器端口即可）；Cookie 会随渲染请求发往你的服务器，请确保其可信。
 ```
 
 部署后验证：
@@ -97,10 +110,12 @@ https://tiny-feedhub.<子域>.workers.dev/hackernews/best?key=<ACCESS_KEY>
 | `CACHE` | `wrangler.jsonc` KV binding | L2 缓存；本地 dev 自动用模拟 |
 | `ACCESS_KEY` | Secret | 访问 token；未设置 = 公开 |
 | `BILIBILI_COOKIE` | Secret | bilibili 路由必需。建议浏览器完整 Cookie 中的精选字段（buvid3/buvid4/b_nut/_uuid/buvid_fp/SESSDATA/bili_jct/DedeUserID/DedeUserID__ckMd5/bili_ticket/b_lsid）；失效时该路由 503（`cred_expired`） |
-| `RENDERER_ACCOUNT_ID` | Secret | CF 账户 ID，启用 Browser Rendering 渲染器 |
-| `RENDERER_API_TOKEN` | Secret | API Token（权限：Account → Browser Rendering → Edit）；免费计划可用，有限流由渲染器内部重试消化 |
+| `RENDERER_ENDPOINT` | 环境变量/Secret | 自建 Browserless 兼容服务基址（配置后渲染优先走自建驱动） |
+| `RENDERER_TOKEN` | Secret | 自建服务的鉴权 TOKEN（可选） |
+| `RENDERER_ACCOUNT_ID` | Secret | CF 账户 ID，启用 CF Browser Rendering 驱动 |
+| `RENDERER_API_TOKEN` | Secret | API Token（权限：Account → Browser Rendering → Edit）；免费计划可用，限流由渲染器内部重试消化 |
+| `RENDERER_DRIVER` | 环境变量/Secret | `browserless` / `cf-browser-rest` / `off`，显式覆盖自动检测 |
 | `ZHIHU_COOKIE` | Secret | 知乎路由凭证（M2） |
-| `RENDERER_ENDPOINT` | Secret | 外部渲染后端（Browserless 等，备用路线，未实现） |
 
 ## 免费额度预算（个人规模）
 
@@ -111,14 +126,13 @@ https://tiny-feedhub.<子域>.workers.dev/hackernews/best?key=<ACCESS_KEY>
 ## 目录
 
 ```
-src/                        host：Hono app、registry、平台适配、装配入口
-  routes/index.ts           ★ 手动装配入口（唯一要维护的路由清单）
-  platform/                 cloudflare.ts / vercel.ts
-  middleware/               auth、conditional（304）
-packages/core/              @tiny-feedhub/core：插件契约、两层缓存、fetch 封装、RSS 生成、MD5
+src/            host：Hono app、registry、平台适配（cloudflare/vercel）、装配入口
+  browser/      ★ 独立浏览器渲染模块：驱动工厂 + cf-browser-rest（托管）+ browserless（自建 Docker）
+  platform/     cloudflare.ts / vercel.ts
+  middleware/   auth、conditional（304）
+packages/core/  @tiny-feedhub/core：插件契约、两层缓存、fetch 封装、RSS 生成、MD5
 packages/plugin-hackernews/ 路由组插件（/hackernews/best）
 packages/plugin-bilibili/   路由组插件（/bilibili/user/video/:uid，wbi 签名）
-api/                        Vercel Edge 入口（M4 实测）
-test/                       host 集成测试（鉴权/缓存/304/stale）
-docs/                       插件开发指南
+api/            Vercel Edge 入口
+test/           host 集成测试（鉴权/缓存/304/stale/渲染器）
 ```

@@ -1,4 +1,5 @@
 import type { CacheLike, RuntimeEnv } from '@tiny-feedhub/core'
+import { createRenderer } from '../browser'
 
 interface MemoryEntry {
   raw: string
@@ -11,6 +12,7 @@ const MEMORY_TTL_MS = 10 * 60 * 1000
 /**
  * Vercel Edge：无 KV binding、无 Cache API。
  * L1 用实例内存 Map（isolate 生命周期内有效），L2 为 null（可选 Upstash，后续接入）。
+ * 渲染器与 Cloudflare 平台共用同一工厂（自建 Browserless / CF REST 均为纯 HTTP，Edge 可用）。
  */
 export function vercelRuntimeEnv(): RuntimeEnv {
   const proc = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
@@ -21,7 +23,7 @@ export function vercelRuntimeEnv(): RuntimeEnv {
     waitUntil: (promise) => {
       promise.catch(() => {})
     },
-    renderer: null,
+    renderer: createRenderer(proc?.env ?? {}),
   }
 }
 

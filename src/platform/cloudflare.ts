@@ -1,12 +1,15 @@
 import type { CacheLike, KVLike, RuntimeEnv } from '@tiny-feedhub/core'
-import { cfBrowserRestRenderer } from './cf-browser-rest'
+import { createRenderer } from '../browser'
 
 export interface CloudflareBindings {
   CACHE?: KVNamespace
   ACCESS_KEY?: string
-  /** Browser Rendering REST 渲染器（可选）：两者都配置时启用 */
+  /** 渲染器配置（见 src/browser）：RENDERER_ENDPOINT（自建）或 RENDERER_ACCOUNT_ID + RENDERER_API_TOKEN（CF） */
+  RENDERER_ENDPOINT?: string
+  RENDERER_TOKEN?: string
   RENDERER_ACCOUNT_ID?: string
   RENDERER_API_TOKEN?: string
+  RENDERER_DRIVER?: string
   [key: string]: unknown
 }
 
@@ -15,16 +18,12 @@ export interface WaitUntilHost {
 }
 
 export function cloudflareRuntimeEnv(bindings: CloudflareBindings, host: WaitUntilHost): RuntimeEnv {
-  const renderer =
-    bindings.RENDERER_ACCOUNT_ID !== undefined && bindings.RENDERER_API_TOKEN !== undefined
-      ? cfBrowserRestRenderer(bindings.RENDERER_ACCOUNT_ID, bindings.RENDERER_API_TOKEN)
-      : null
   return {
     secrets: bindings as Record<string, string | undefined>,
     cache: cacheApiLike(),
     kv: bindings.CACHE === undefined ? null : kvLike(bindings.CACHE),
     waitUntil: (promise) => host.waitUntil(promise.catch(() => {})),
-    renderer,
+    renderer: createRenderer(bindings as Record<string, string | undefined>),
   }
 }
 
