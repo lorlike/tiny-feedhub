@@ -43,6 +43,8 @@ export interface RenderOptions {
 }
 
 export interface Renderer {
+  /** 驱动标识（如 'cf-browser-rest' / 'browserless'），供管理页与日志展示 */
+  readonly kind: string
   render(url: string, opts?: RenderOptions): Promise<string>
 }
 

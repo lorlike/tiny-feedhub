@@ -223,7 +223,7 @@ describe('renderer wiring', () => {
       cache: null,
       kv: null,
       waitUntil: () => {},
-      renderer: { render },
+      renderer: { kind: 'test-renderer', render },
     }
     const registry = createRegistry()
     registry.use(
@@ -242,5 +242,70 @@ describe('renderer wiring', () => {
     expect(res.status).toBe(200)
     // 回归防护：renderPage 必须把 opts（cookies）透传给平台渲染器
     expect(render).toHaveBeenCalledWith('https://example.com/page', { cookies: 'a=b' })
+  })
+})
+
+describe('admin & routes api', () => {
+  function makeAdminApp(options: { accessKey?: string; secrets?: Record<string, string>; rendererKind?: string } = {}) {
+    const env: RuntimeEnv = {
+      secrets: { ...(options.accessKey === undefined ? {} : { ACCESS_KEY: options.accessKey }), ...options.secrets },
+      cache: null,
+      kv: null,
+      waitUntil: () => {},
+      renderer: options.rendererKind === undefined ? null : { kind: options.rendererKind, render: async () => '<html/>' },
+    }
+    const registry = createRegistry()
+    registry.use(best)
+    registry.use(
+      definePlugin({
+        name: 'test/secured',
+        path: '/test/secured',
+        needSecrets: ['FOO_TOKEN'],
+        load: async () => ({ title: 't', link: 'l', items: [] }),
+      }),
+    )
+    return { app: createApp(() => env, registry) }
+  }
+
+  it('serves the admin page as html', async () => {
+    const { app } = makeAdminApp({ accessKey: 'k' })
+    const res = await app.request('https://feed.test/admin')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toContain('text/html')
+    expect(await res.text()).toContain('tiny-feedhub 路由管理')
+  })
+
+  it('GET /api/routes requires the access key when configured', async () => {
+    const { app } = makeAdminApp({ accessKey: 'k' })
+    expect((await app.request('https://feed.test/api/routes')).status).toBe(403)
+    expect((await app.request('https://feed.test/api/routes?key=wrong')).status).toBe(403)
+    const res = await app.request('https://feed.test/api/routes?key=k')
+    expect(res.status).toBe(200)
+  })
+
+  it('exposes resolved route config and system info', async () => {
+    const { app } = makeAdminApp({ accessKey: 'k', secrets: {}, rendererKind: 'cf-browser-rest' })
+    const res = await app.request('https://feed.test/api/routes?key=k')
+    const data = (await res.json()) as {
+      routes: Array<{ name: string; path: string; ttl: number; needSecrets: string[]; missingSecrets: string[]; needRender: boolean; vars?: unknown }>
+      system: { renderer: string | null; kv: boolean }
+    }
+
+    const secured = data.routes.find((route) => route.name === 'test/secured')!
+    expect(secured.path).toBe('/test/secured')
+    expect(secured.needSecrets).toEqual(['FOO_TOKEN'])
+    expect(secured.missingSecrets).toEqual(['FOO_TOKEN'])
+    expect(data.routes.find((route) => route.name === 'hackernews/best')).toMatchObject({
+      ttl: 1800,
+      needSecrets: [],
+      missingSecrets: [],
+    })
+    expect(data.system).toEqual({ renderer: 'cf-browser-rest', kv: false })
+  })
+
+  it('public mode serves /api/routes without key', async () => {
+    const { app } = makeAdminApp()
+    const res = await app.request('https://feed.test/api/routes')
+    expect(res.status).toBe(200)
   })
 })

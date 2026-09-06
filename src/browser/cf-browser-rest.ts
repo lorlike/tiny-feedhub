@@ -21,6 +21,7 @@ export interface CfBrowserRestConfig {
  */
 export function cfBrowserRestRenderer(config: CfBrowserRestConfig): Renderer {
   return {
+    kind: 'cf-browser-rest',
     async render(url: string, opts?: RenderOptions): Promise<string> {
       const payload = renderOptionsToPayload(opts, url)
 

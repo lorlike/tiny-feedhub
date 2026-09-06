@@ -23,6 +23,7 @@ import {
 } from '@tiny-feedhub/core'
 import type { Registry } from './registry'
 import { servePayload } from './middleware/conditional'
+import { adminHtml } from './admin'
 
 const DEFAULT_TTL_SECONDS = 1800
 const upstream = createUpstreamFetch()
@@ -102,6 +103,30 @@ export function createApp(getEnv: EnvFactory, registry: Registry): Hono {
       message: error instanceof Error ? (error.stack ?? error.message) : String(error),
     })
     return new Response('internal error', { status: 500 })
+  })
+
+  // 管理端点：注册在插件 catch-all 之前，静态路径优先命中
+  app.get('/admin', (c) => c.html(adminHtml()))
+
+  app.get('/api/routes', (c) => {
+    const env = getEnv(c)
+    const queryKey = new URL(c.req.url).searchParams.get('key')
+    if (env.secrets.ACCESS_KEY !== undefined && queryKey !== env.secrets.ACCESS_KEY) {
+      throw new AuthError()
+    }
+    const routes = registry.list().map((mount) => ({
+      name: mount.plugin.name,
+      path: mount.plugin.path,
+      ttl: mount.cfg.ttl ?? mount.plugin.ttl ?? DEFAULT_TTL_SECONDS,
+      needSecrets: mount.plugin.needSecrets ?? [],
+      missingSecrets: (mount.plugin.needSecrets ?? []).filter((name) => !env.secrets[name]),
+      needRender: mount.plugin.needRender === true,
+      vars: mount.cfg.vars,
+    }))
+    return c.json({
+      routes,
+      system: { renderer: env.renderer?.kind ?? null, kv: env.kv !== null },
+    })
   })
 
   app.on(['GET', 'HEAD'], '/*', async (c) => {

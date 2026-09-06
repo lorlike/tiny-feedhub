@@ -21,6 +21,7 @@ export function browserlessRenderer(config: BrowserlessConfig): Renderer {
   const target = config.token ? `${base}/content?token=${encodeURIComponent(config.token)}` : `${base}/content`
 
   return {
+    kind: 'browserless',
     async render(url: string, opts?: RenderOptions): Promise<string> {
       const payload = renderOptionsToPayload(opts, url)
 
