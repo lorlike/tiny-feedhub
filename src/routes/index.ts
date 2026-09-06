@@ -6,5 +6,5 @@ import { best } from '@tiny-feedhub/plugin-hackernews'
 // 未 import 的插件包不进构建产物（tree-shaking）。
 export const registry = createRegistry()
 
-registry.use(userVideo)
+registry.use(userVideo, { ttl: 3600 })
 registry.use(best)
