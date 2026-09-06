@@ -106,7 +106,15 @@ export function createApp(getEnv: EnvFactory, registry: Registry): Hono {
   })
 
   // 管理端点：注册在插件 catch-all 之前，静态路径优先命中
-  app.get('/admin', (c) => c.html(adminHtml()))
+  // 面板地址 /admin/<ACCESS_KEY>：key 从路径读取，可收藏书签免输
+  app.get('/admin/:key?', (c) => {
+    const env = getEnv(c)
+    const key = c.req.param('key')
+    if (env.secrets.ACCESS_KEY !== undefined && key !== env.secrets.ACCESS_KEY) {
+      throw new AuthError()
+    }
+    return c.html(adminHtml())
+  })
 
   app.get('/api/routes', (c) => {
     const env = getEnv(c)

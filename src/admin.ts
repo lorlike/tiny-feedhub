@@ -33,11 +33,7 @@ export function adminHtml(): string {
 <body>
 <h1>tiny-feedhub 路由管理</h1>
 <div class="sub">已装配路由来自 src/routes/index.ts（registry），本页实时读取，无独立配置源。</div>
-<div class="keyline">
-  <input id="key" type="password" placeholder="ACCESS_KEY">
-  <button id="save">保存并加载</button>
-</div>
-<div class="status" id="status">未加载</div>
+<div class="status" id="status">加载中…</div>
 <div class="err" id="err"></div>
 <table id="tbl" hidden>
   <thead><tr><th>名称</th><th>路径</th><th>TTL</th><th>凭证</th><th>渲染</th><th>vars</th></tr></thead>
@@ -46,23 +42,26 @@ export function adminHtml(): string {
 <script>
 (() => {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const keyInput = document.getElementById('key');
   const status = document.getElementById('status');
   const err = document.getElementById('err');
   const tbl = document.getElementById('tbl');
   const tbody = tbl.querySelector('tbody');
-  keyInput.value = localStorage.getItem('tiny-feedhub-key') ?? '';
+
+  // key 来自路径 /admin/<ACCESS_KEY>
+  const segments = location.pathname.split('/').filter(Boolean);
+  const key = segments.length > 1 ? decodeURIComponent(segments[1]) : '';
 
   const load = async () => {
     err.textContent = '';
     status.textContent = '加载中…';
-    const key = keyInput.value.trim();
-    if (key) localStorage.setItem('tiny-feedhub-key', key);
+    if (!key) {
+      status.innerHTML = '未携带 key：请在地址栏访问 <b>/admin/&lt;ACCESS_KEY&gt;</b>（可收藏为书签）';
+      return;
+    }
     try {
-      const res = await fetch('/api/routes' + (key ? '?key=' + encodeURIComponent(key) : ''));
+      const res = await fetch('/api/routes?key=' + encodeURIComponent(key));
       if (res.status === 403) {
-        localStorage.removeItem('tiny-feedhub-key');
-        err.textContent = 'ACCESS_KEY 不正确（或未填写）。';
+        err.textContent = 'ACCESS_KEY 不正确。';
         status.textContent = '加载失败';
         return;
       }
@@ -85,16 +84,13 @@ export function adminHtml(): string {
         '<td class="muted">' + (r.vars ? esc(JSON.stringify(r.vars)) : '—') + '</td>' +
         '</tr>').join('');
       tbl.hidden = false;
-      status.className = 'status';
     } catch (e) {
       err.textContent = String(e);
       status.textContent = '加载失败';
     }
   };
 
-  document.getElementById('save').onclick = load;
-  keyInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
-  if (keyInput.value) load();
+  load();
 })();
 </script>
 </body>

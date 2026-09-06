@@ -267,12 +267,25 @@ describe('admin & routes api', () => {
     return { app: createApp(() => env, registry) }
   }
 
-  it('serves the admin page as html', async () => {
+  it('serves the admin panel at /admin/<key>', async () => {
     const { app } = makeAdminApp({ accessKey: 'k' })
-    const res = await app.request('https://feed.test/admin')
+    const res = await app.request('https://feed.test/admin/k')
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toContain('text/html')
     expect(await res.text()).toContain('tiny-feedhub 路由管理')
+  })
+
+  it('rejects /admin without or with wrong key when configured', async () => {
+    const { app } = makeAdminApp({ accessKey: 'k' })
+    expect((await app.request('https://feed.test/admin')).status).toBe(403)
+    expect((await app.request('https://feed.test/admin/wrong')).status).toBe(403)
+  })
+
+  it('serves the admin page hint in public mode without key', async () => {
+    const { app } = makeAdminApp()
+    const res = await app.request('https://feed.test/admin')
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain('/admin/&lt;ACCESS_KEY&gt;')
   })
 
   it('GET /api/routes requires the access key when configured', async () => {
