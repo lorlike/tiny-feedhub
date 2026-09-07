@@ -90,7 +90,7 @@ https://tiny-feedhub.<子域>.workers.dev/<ACCESS_KEY>/bilibili/user/video/20621
 https://tiny-feedhub.<子域>.workers.dev/hackernews/best?key=<ACCESS_KEY>
 ```
 
-**路由管理页**：访问 `/admin/<ACCESS_KEY>`（如 `https://tiny-feedhub.<子域>.workers.dev/admin/你的KEY`），收藏为书签即可免输 key。数据来自 `GET /api/routes?key=<ACCESS_KEY>`，与 registry 实时同步。
+**路由管理页**：访问 `/admin`（如 `https://tiny-feedhub.<子域>.workers.dev/admin`），输入 ACCESS_KEY 即可查看已装配路由的元信息（名称/路径/TTL/凭证状态/渲染器）。数据来自 `GET /api/routes?key=<ACCESS_KEY>`，与 registry 实时同步。
 
 未设置 `ACCESS_KEY` 时为公开访问（不推荐，配额会被盗刷）。
 

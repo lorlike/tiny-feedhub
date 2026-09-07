@@ -42,7 +42,7 @@ tiny-feedhub（RSSHub 的 serverless 替代，TypeScript + Hono，pnpm workspace
 | `/bilibili/user/video/:uid` | plugin-bilibili | `ttl: 3600`、`needSecrets: [BILIBILI_COOKIE]`；用户订阅 UID：206214（灵茶山艾府）、3546765536004490（阳子YoungZi） |
 
 bilibili 数据链路（渲染路径）：真 Chrome（Cookie 注入，注册域 domain）渲染 `nav`（wbi key，KV 缓存 12h）→ wbi 签名渲染 `arc/search` → JSON 从 `<pre>` 解出 → vlist → RSS。
-管理页为**路径携带 key**风格：`/admin/<ACCESS_KEY>` 可收藏书签；无 key 访问 `/admin` 在公开模式下显示提示、配置了 key 则 403。
+管理页：访问 `/admin`，输入 ACCESS_KEY（存 localStorage，403 时自动清除重输）；数据来自 `/api/routes?key=`。（曾短暂改为 `/admin/<ACCESS_KEY>` 路径携带 key，已按用户要求撤销。）
 
 ## 5. 关键决策与踩坑记录（勿重蹈）
 
