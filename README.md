@@ -6,9 +6,11 @@
 
 | 文档 | 内容 |
 |---|---|
+| [HANDOFF.md](./HANDOFF.md) | **交接文档：现状、Secrets 状态、踩坑记录、下一步（新会话先读）** |
 | [REQUIREMENTS.md](./REQUIREMENTS.md) | 需求基线与决策记录 |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | 架构蓝图：模块、接口、数据流、缓存策略 |
 | [docs/plugin-guide.md](./docs/plugin-guide.md) | 插件开发指南（加路由必读） |
+| [docs/browser-docker.md](./docs/browser-docker.md) | 自建浏览器渲染服务（Docker + 已有 Tunnel） |
 
 ## 当前状态（M0 ✅ / M1 ✅）
 
