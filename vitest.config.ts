@@ -1,8 +1,13 @@
+import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // 管理页组件用 shadcn 约定的 @/ 别名（与 vite.admin.config.ts 保持一致）
+    alias: { '@': fileURLToPath(new URL('./admin/src', import.meta.url)) },
+  },
   test: {
     include: [
       'src/**/*.test.ts',

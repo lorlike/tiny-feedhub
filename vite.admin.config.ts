@@ -1,7 +1,9 @@
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { fileURLToPath, URL } from 'node:url'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import type { Plugin } from 'vite'
 
@@ -38,7 +40,11 @@ function htmlAsTsModule(outDir: string, outFile: string): Plugin {
 
 export default defineConfig({
   root: 'admin',
-  plugins: [react(), viteSingleFile(), htmlAsTsModule('src/admin', 'generated.ts')],
+  plugins: [react(), tailwindcss(), viteSingleFile(), htmlAsTsModule('src/admin', 'generated.ts')],
+  resolve: {
+    // shadcn/ui 约定：组件内 import '@/lib/utils' 这类别名
+    alias: { '@': fileURLToPath(new URL('./admin/src', import.meta.url)) },
+  },
   build: {
     outDir: '../src/admin',
     emptyOutDir: false,
