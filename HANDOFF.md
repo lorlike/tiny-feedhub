@@ -23,12 +23,12 @@ Miniflux 端只需改订阅 URL 即可替换 RSSHub。
 - 生产域名：`https://feedhub.lorlike.dpdns.org`（自定义域，✅ 已绑定 + 证书有效；已在 `wrangler.toml` 的 `routes` 声明）
 - `https://tiny-feedhub.lorlike-me.workers.dev` 仍指向同一 Worker，但**部分地区 DNS 污染，不可用**，仅作应急/排障入口
 - 本机 wrangler 已登录（lorlike.me@gmail.com / Lorlike 账号），可直接 deploy/tail/secret
-- 配置分两类（`[vars]` 进版本库，Secret 不入库）：
+- 配置分两类（Secret 不入库且不进构建产物，`[vars]` 进版本库）：
 
 | 配置 | 存放位置 | 状态 |
 |---|---|---|
-| `ACCESS_KEY` | `[vars]` | 需用户填（值只有用户知道）|
-| `PROXY_ENDPOINT` | `[vars]` | ⚠️ 未配置。机房 IP 被拉黑时才需要（见 docker/proxy/README.md） |
+| `ACCESS_KEY` | **Secret** | ✅ 已配置（`secret_text`）；仓库里只有占位符 |
+| `PROXY_ENDPOINT` | **Secret** | ⚠️ 未配置。机房 IP 被拉黑时才需要（见 docker/proxy/README.md） |
 | `BILIBILI_COOKIE` | **Secret** | ✅ 已配置；**关键字段是设备指纹** `buvid3`/`buvid4`/`b_lsid`（缺了返回 -352） |
 | `PROXY_TOKEN` | **Secret** | 转发服务的鉴权 TOKEN（可选） |
 

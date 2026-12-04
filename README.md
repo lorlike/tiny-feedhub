@@ -48,10 +48,10 @@ http://localhost:8787/dev-access-key/hackernews/best
 ```bash
 pnpm wrangler login
 
-# 1. 编辑 wrangler.toml 的 [vars] 段，填 ACCESS_KEY
-#    ACCESS_KEY = "你的 token"
+# 1. 访问 token 走 secret：仓库里永远只有占位符
+pnpm wrangler secret put ACCESS_KEY
 
-# 2. 敏感凭证走 secret（不入库）
+# 2. 其余凭证同样走 secret（不入库）
 pnpm wrangler secret put BILIBILI_COOKIE   # bilibili 路由必需
 # 可选：固定 IP 出口（见 docker/proxy/README.md）
 # pnpm wrangler secret put PROXY_TOKEN
@@ -62,8 +62,12 @@ pnpm deploy
 
 配置分两类：
 
-- **普通环境变量**（`ACCESS_KEY`、`PROXY_ENDPOINT`）→ `wrangler.toml` 的 `[vars]`，随代码版本控制，改动需重新 deploy
-- **Secret**（`BILIBILI_COOKIE`、`PROXY_TOKEN`）→ `wrangler secret put`，不进版本库，改动即时生效
+- **Secret**（`wrangler secret put`，不进版本库、不进构建产物）：`ACCESS_KEY`、`BILIBILI_COOKIE`、`PROXY_TOKEN`、`PROXY_ENDPOINT`
+- **`[vars]`**（`wrangler.toml`，随代码版本控制）：只有非敏感的 `LOG_LEVEL`
+
+> 凭证纪律：仓库里只允许出现占位符（`<ACCESS_KEY>`、`change-me`、`dev-access-key`）。
+> 本地开发值放 `.env`，`wrangler dev` 用到的 secret 放 `.dev.vars`，两者均已在 `.gitignore` 中。
+> 判断标准：**泄露后会造成实际损害的值一律走 Secret**——`wrangler.toml` 进版本库，写进去的值都当作公开。
 
 部署后验证：
 
@@ -109,12 +113,22 @@ https://feedhub.lorlike.dpdns.org/<ACCESS_KEY>/bilibili/user/video/206214
 
 | 配置 | 提供方式 | 说明 |
 |---|---|---|
-| `ACCESS_KEY` | `[vars]` | 访问 token；未设置 = 公开 |
-| `PROXY_ENDPOINT` | `[vars]` | 固定 IP 转发服务端点；未配置则所有路由走默出口 |
+| `ACCESS_KEY` | **Secret** | 访问 token；未设置 = 公开。仓库中只出现 `<ACCESS_KEY>` 占位符 |
+| `PROXY_ENDPOINT` | **Secret** | 固定 IP 转发服务端点；未配置则所有路由走默出口 |
 | `BILIBILI_COOKIE` | **Secret** | bilibili 路由必需。关键字段是设备指纹 `buvid3` / `buvid4` / `b_lsid`（缺了返回 `-352`）；`SESSDATA` 仅供私有内容 |
 | `PROXY_TOKEN` | **Secret** | 转发服务的鉴权 TOKEN（可选） |
 
 判断标准：**泄露后会造成实际损害的值放 Secret**。`wrangler.toml` 进版本库，写进去的值都当作公开。
+
+自查命令（脚本内直接复用 `.env` 的值，不在 shell 历史里留明文）：
+
+```bash
+K=$(grep '^ACCESS_KEY=' .env | cut -d= -f2-)
+git grep -nF -- "$K" -- .          # 当前仓库内容
+git log --all -S"$K" --oneline     # 历史中是否入过库
+```
+
+输出应为空。如果命中的是 `lorlike.dpdns.org` 这类文档串，说明 key 选了可被猜出的词——能搜到就等于泄漏，应换成随机值（`openssl rand -hex 16`）。
 
 ## 免费额度预算（个人规模）
 

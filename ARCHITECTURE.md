@@ -230,8 +230,9 @@ host（部署单元）──▶ @tiny-feedhub/plugin-* ──peer──▶ @tiny
 ## 9. 凭证与签名
 
 - 配置来源分两层（Workers 侧都注入到同一个 `env`，代码无需区分）：
-  - **`[vars]`**（`wrangler.toml`，进版本库）：`ACCESS_KEY`、`PROXY_ENDPOINT`。改动需重新 deploy。
-  - **Secret**（`wrangler secret put`，不入库）：`BILIBILI_COOKIE`、`PROXY_TOKEN`。改动即时生效。
+  - **Secret**（`wrangler secret put`，不入库、不进构建产物）：`ACCESS_KEY`、`BILIBILI_COOKIE`、`PROXY_TOKEN`、`PROXY_ENDPOINT`。改动即时生效。
+  - **`[vars]`**（`wrangler.toml`，进版本库）：只有非敏感的 `LOG_LEVEL`。改动需重新 deploy。
+- 仓库中只允许出现占位符；真实值只能存在于 Cloudflare Secret 与本地 `.env` / `.dev.vars`（两者已 gitignore）。
 - 本地开发用 `.env`（wrangler dev 与 vitest 共用），无需区分两类。
 - **Bilibili wbi**：插件包内私有模块 `packages/plugin-bilibili/src/wbi.ts`。key 从 nav 接口获取，按 mixinKeyEncTab 重排后与 MD5 组合签名；wbi key 与 buvid 缓存在 Cache API（12h / 30d）。
 - **Bilibili 风控的真实要求**（实测）：查**设备指纹**（`buvid3`/`buvid4`/`b_lsid`），本机出口下不查 IP、不需要浏览器。普通 `fetch` + 完整 Cookie 即可；`-352` = 缺指纹，由 `getBuvid()` 调 `spi` 接口补。`SESSDATA` 过期不影响公开投稿列表。

@@ -1,5 +1,11 @@
 node_modules/
 dist/
-.env
 .wrangler/
 *.log
+
+# 本地凭证文件：绝不入版本库（.wrangler/ 下也可能暂存本地绑定值）
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
