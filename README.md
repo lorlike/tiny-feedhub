@@ -107,7 +107,7 @@ https://feedhub.lorlike.dpdns.org/<ACCESS_KEY>/bilibili/user/video/206214
 
 `?key=` 不被 feed 端点接受——把 key 放 query 会留在日志与 Referer 里。
 
-**路由管理页**：访问站点根路径 `/`（旧链接 `/admin` 会 302 过去）。页面由 **Cloudflare Access** 保护：未登录会先跳转 IdP，策略复用账号里已有的 `Login`（仅允许本人邮箱）。登录后即可查看已装配路由（名称/路径/TTL/凭证状态/固定 IP 状态）；每行右侧的「复制链接」可直接生成订阅 URL —— 路径带 `:param` 的路由会弹窗收集参数（如 bilibili 的 `uid`），填完再复制，链接已包含 `ACCESS_KEY` 前缀与 URL 编码。配了代理时页面上有「测试连通性」按钮，会经代理真实出网并显示出口 IP。
+**路由管理页**：访问站点根路径 `/`（旧链接 `/admin` 会 302 过去）。页面由 **Cloudflare Access** 保护：未登录会先跳转 IdP，策略复用账号里已有的 `Login`（仅允许本人邮箱）。登录后即可查看已装配路由（名称/路径/TTL/凭证状态/固定 IP 状态）；每行右侧的「复制链接」可直接生成订阅 URL —— 路径带 `:param` 的路由会弹窗收集参数（如 bilibili 的 `uid`），填完再复制，链接已包含 `ACCESS_KEY` 前缀与 URL 编码。弹窗里的「校验 ID」会调 `/api/bili/user` 回查 bilibili 用户名与粉丝数，用来确认 ID 没填错；从剪贴板粘贴的空间链接会自动识别出 `uid`。配了代理时页面上有「测试连通性」按钮，会经代理真实出网并显示出口 IP。
 
 Access 应用名 `tiny-feedhub`（Zero Trust → Access → Applications），策略复用账号里已有的 `Login`（仅允许本人邮箱）。对以下路径配了 public 覆盖（否则 Miniflux 会被登录页拦住）：`/health`、`/favicon.ico`、`/favicon.svg`、`/<ACCESS_KEY>/*`。**轮换 `ACCESS_KEY` 时记得同步改这条覆盖路径**，否则 feed 会开始被 Access 拦截。
 

@@ -9,12 +9,13 @@ import {
   type RuntimeEnv,
 } from '@tiny-feedhub/core'
 import type { Registry } from './registry'
-import { ADMIN_PATH, HEALTH_PATH, LEGACY_ADMIN_PATH, PROXY_PROBE_PATH, ROUTES_API_PATH } from './constants'
+import { ADMIN_PATH, BILI_USER_API_PATH, HEALTH_PATH, LEGACY_ADMIN_PATH, PROXY_PROBE_PATH, ROUTES_API_PATH } from './constants'
 import { cacheMiddleware } from './http/cache'
 import { prepareMiddleware } from './http/prepare'
 import { resolveMiddleware } from './http/resolve'
 import { feedHandler } from './feed/handler'
 import { probeProxy } from './proxy/probe'
+import { lookupBiliUser } from './lookup/bili-user'
 import { CACHE_KEY_PREFIX } from './feed/cache'
 import { adminHtml } from './admin'
 import type { CloudflareBindings } from './platform/cloudflare'
@@ -104,6 +105,14 @@ export function createApp(getEnv: EnvFactory, registry: Registry): Hono<AppEnv> 
   app.get(PROXY_PROBE_PATH, async (c) => {
     const env = getEnv(c)
     return c.json(await probeProxy(env.upstream))
+  })
+
+  // 按 uid 查 bilibili 用户名：管理页用来确认参数没填错。
+  // 不缓存、不重试——由人点按钮触发，重试只会更容易触发风控。
+  app.get(BILI_USER_API_PATH, async (c) => {
+    const uid = (c.req.query('uid') ?? '').trim()
+    if (!/^\d{1,19}$/.test(uid)) return c.json({ ok: false, error: 'uid 必须是纯数字' }, 400)
+    return c.json(await lookupBiliUser(uid, getEnv(c)))
   })
 
   // --- feed 链路：每个中间件只做一件事 ---

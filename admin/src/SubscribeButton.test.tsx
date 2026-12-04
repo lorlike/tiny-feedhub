@@ -36,6 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('paramNames / buildSubscribeUrl / extractUid', () => {
@@ -188,5 +189,56 @@ describe('SubscribeButton', () => {
 
     await screen.findByText('填写路径参数')
     expect((screen.getByLabelText('uid') as HTMLInputElement).value).toBe('')
+  })
+
+  it('点击「校验 ID」拉取用户名与粉丝数', async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ ok: true, uid: '206214', name: '灵茶山艾府', follower: 234124 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<SubscribeButton route={paramRoute()} />)
+    fireEvent.click(screen.getByText('复制链接'))
+    fireEvent.change(await screen.findByLabelText('uid'), { target: { value: '206214' } })
+    fireEvent.click(screen.getByText('校验 ID'))
+
+    expect(await screen.findByText(/灵茶山艾府/)).toBeDefined()
+    expect(screen.getByText(/23\.4 万粉丝/)).toBeDefined()
+    expect(fetchMock).toHaveBeenCalledWith('/api/bili/user?uid=206214')
+  })
+
+  it('ID 不存在时展示后端给的原因', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: false, error: '该 ID 不存在' })))
+
+    render(<SubscribeButton route={paramRoute()} />)
+    fireEvent.click(screen.getByText('复制链接'))
+    fireEvent.change(await screen.findByLabelText('uid'), { target: { value: '999999999999' } })
+    fireEvent.click(screen.getByText('校验 ID'))
+
+    expect(await screen.findByText('该 ID 不存在')).toBeDefined()
+  })
+
+  it('校验中按钮禁用，改输入会清掉上一次结果', async () => {
+    let resolve: (value: Response) => void = () => undefined
+    const pending = new Promise<Response>((done) => {
+      resolve = done
+    })
+    vi.stubGlobal('fetch', vi.fn(() => pending))
+
+    render(<SubscribeButton route={paramRoute()} />)
+    fireEvent.click(screen.getByText('复制链接'))
+    const input = await screen.findByLabelText('uid')
+    fireEvent.change(input, { target: { value: '206214' } })
+    fireEvent.click(screen.getByText('校验 ID'))
+
+    const loading = await screen.findByText('校验中…')
+    expect(loading.closest('button')!.disabled).toBe(true)
+
+    resolve(Response.json({ ok: true, uid: '206214', name: '灵茶山艾府' }))
+    await screen.findByText(/灵茶山艾府/)
+
+    // 改了 uid，旧的校验结果不再适用
+    fireEvent.change(input, { target: { value: '206215' } })
+    expect(screen.queryByText(/灵茶山艾府/)).toBeNull()
   })
 })

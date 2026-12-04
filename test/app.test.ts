@@ -491,6 +491,48 @@ describe('admin & routes api', () => {
     const res = await app.request('https://feed.test/api/routes')
     expect(res.status).toBe(200)
   })
+
+  it('GET /api/bili/user 按 uid 返回用户名', async () => {
+    const { app } = makeAdminApp({
+      secrets: {},
+      upstream: async () =>
+        Response.json({ code: 0, data: { card: { mid: '206214', name: '灵茶山艾府' }, follower: 234124 } }),
+    })
+
+    const res = await app.request('https://feed.test/api/bili/user?uid=206214')
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ ok: true, uid: '206214', name: '灵茶山艾府', follower: 234124 })
+  })
+
+  it('GET /api/bili/user 对不存在的 ID 返回可读原因', async () => {
+    const { app } = makeAdminApp({
+      secrets: {},
+      upstream: async () => Response.json({ code: -404, message: '啥都木有', data: null }),
+    })
+
+    const res = await app.request('https://feed.test/api/bili/user?uid=999999999999')
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ ok: false, code: -404, error: '该 ID 不存在' })
+  })
+
+  it('GET /api/bili/user 拒绝非数字 uid（不向上游发请求）', async () => {
+    let called = false
+    const { app } = makeAdminApp({
+      secrets: {},
+      upstream: async () => {
+        called = true
+        return Response.json({ code: 0 })
+      },
+    })
+
+    const res = await app.request('https://feed.test/api/bili/user?uid=abc')
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ ok: false, error: 'uid 必须是纯数字' })
+    expect(called).toBe(false)
+  })
 })
 
 describe('needFixedIp', () => {

@@ -39,3 +39,10 @@ export interface ProxyProbeResult {
 }
 
 export const PROXY_PROBE_PATH = '/api/proxy-check'
+
+/** `GET /api/bili/user?uid=<mid>` 的响应形状 */
+export type BiliUserLookup =
+  | { ok: true; uid: string; name: string; face?: string; follower?: number; archiveCount?: number }
+  | { ok: false; error: string; code?: number }
+
+export const BILI_USER_API_PATH = '/api/bili/user'

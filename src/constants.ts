@@ -18,5 +18,8 @@ export const ROUTES_API_PATH = '/api/routes'
 /** 代理连通性探活端点（管理页消费） */
 export const PROXY_PROBE_PATH = '/api/proxy-check'
 
+/** bilibili 用户名校验端点（管理页消费，按 uid 查） */
+export const BILI_USER_API_PATH = '/api/bili/user'
+
 /** 服务健康检查（容器编排 / 负载均衡使用），不鉴权 */
 export const HEALTH_PATH = '/health'

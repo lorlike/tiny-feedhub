@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { RouteInfo } from './types'
+import { BILI_USER_API_PATH, type BiliUserLookup, type RouteInfo } from './types'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -27,6 +27,18 @@ export function buildSubscribeUrl(template: string, values: Record<string, strin
 
 /** 能从剪贴板内容里识别的参数名（bilibili 空间链接 / 纯数字 → mid） */
 const UID_PARAMS = new Set(['uid', 'mid'])
+
+/** 校验结果状态机：idle → loading → ok / error */
+type UidCheck =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'ok'; name: string; follower?: number }
+  | { kind: 'error'; message: string }
+
+function formatFollower(count: number | undefined): string | null {
+  if (count === undefined) return null
+  return count >= 10000 ? `${(count / 10000).toFixed(1)} 万粉丝` : `${count} 粉丝`
+}
 
 /**
  * 从剪贴板文本里提取 bilibili 用户 id。
@@ -83,6 +95,7 @@ export function SubscribeButton({ route }: { route: RouteInfo }) {
   const [error, setError] = useState<string | null>(null)
   /** 本次弹窗里从剪贴板自动填入的参数名（用于给个提示） */
   const [autofilled, setAutofilled] = useState<string | null>(null)
+  const [check, setCheck] = useState<UidCheck>({ kind: 'idle' })
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => () => {
@@ -116,6 +129,27 @@ export function SubscribeButton({ route }: { route: RouteInfo }) {
     setValues({})
     setAutofilled(null)
     setError(null)
+    setCheck({ kind: 'idle' })
+  }
+
+  /** 按 uid 查用户名：确认 ID 填对、也确实存在 */
+  const checkUid = async (param: string) => {
+    const uid = (values[param] ?? '').trim()
+    if (uid === '') return
+    setCheck({ kind: 'loading' })
+    try {
+      const response = await fetch(`${BILI_USER_API_PATH}?uid=${encodeURIComponent(uid)}`)
+      const data = (await response.json()) as BiliUserLookup
+      // 等待期间用户可能又改了 uid，结果对不上就不采用
+      if ((values[param] ?? '').trim() !== uid) return
+      if (data.ok) {
+        setCheck({ kind: 'ok', name: data.name, ...(data.follower === undefined ? {} : { follower: data.follower }) })
+      } else {
+        setCheck({ kind: 'error', message: data.error })
+      }
+    } catch (cause) {
+      setCheck({ kind: 'error', message: cause instanceof Error ? cause.message : String(cause) })
+    }
   }
 
   const onClick = async () => {
@@ -160,19 +194,43 @@ export function SubscribeButton({ route }: { route: RouteInfo }) {
           <div className="grid gap-3">
             {params.map((name) => {
               const id = `subscribe-param-${route.name}-${name}`
+              const checkable = UID_PARAMS.has(name)
+              const follower = check.kind === 'ok' ? formatFollower(check.follower) : null
               return (
                 <div key={name} className="grid gap-1.5">
                   <Label htmlFor={id}>{name}</Label>
-                  <Input
-                    id={id}
-                    value={values[name] ?? ''}
-                    placeholder={`例如 ${name === 'uid' ? '206214' : name}`}
-                    onChange={(event) => {
-                      if (autofilled === name) setAutofilled(null)
-                      setValues((prev) => ({ ...prev, [name]: event.target.value }))
-                    }}
-                  />
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id={id}
+                      className="flex-1"
+                      value={values[name] ?? ''}
+                      placeholder={`例如 ${name === 'uid' ? '206214' : name}`}
+                      onChange={(event) => {
+                        if (autofilled === name) setAutofilled(null)
+                        if (check.kind !== 'idle') setCheck({ kind: 'idle' })
+                        setValues((prev) => ({ ...prev, [name]: event.target.value }))
+                      }}
+                    />
+                    {checkable && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={check.kind === 'loading' || (values[name] ?? '').trim() === ''}
+                        onClick={() => void checkUid(name)}
+                      >
+                        {check.kind === 'loading' ? '校验中…' : '校验 ID'}
+                      </Button>
+                    )}
+                  </div>
                   {autofilled === name && <p className="text-xs text-muted-foreground">已从剪贴板识别</p>}
+                  {check.kind === 'ok' && (
+                    <p className="text-xs text-primary">
+                      ✓ {check.name}
+                      {follower !== null && <span className="text-muted-foreground"> · {follower}</span>}
+                    </p>
+                  )}
+                  {check.kind === 'error' && <p className="text-xs text-destructive">{check.message}</p>}
                 </div>
               )
             })}
