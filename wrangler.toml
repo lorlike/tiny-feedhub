@@ -1,0 +1,29 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "tiny-feedhub"
+main = "src/index.ts"
+compatibility_date = "2026-01-15"
+compatibility_flags = ["nodejs_compat"]
+
+# 生产入口：workers.dev 域名在部分地区被 DNS 污染，实际访问一律走自有域。
+# custom_domain = true 由 Cloudflare 自动签发/托管证书，需该 zone 在本账号内且状态 active。
+# 改这里后 `pnpm deploy` 会同步「Workers 自定义域」，不需要去 Dashboard 手工加。
+routes = [
+  { pattern = "feedhub.lorlike.dpdns.org", custom_domain = true },
+]
+
+# 静态资产：public/ 下的文件由 Cloudflare 边缘直接服务（如 /favicon.svg），
+# 不经过 Worker 代码，天然 CDN 缓存。
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# 非敏感配置：明文写在版本控制里，改动随 deploy 生效。
+# 敏感数据（BILIBILI_COOKIE / PROXY_TOKEN）走 `pnpm wrangler secret put`。
+[vars]
+# 访问 token；留空 = 公开访问（不推荐）
+# ACCESS_KEY = "change-me"
+
+# 日志级别：silent（默认，生产零输出）/ info / warn / error
+# 本地调试时改这里或用 .env 覆盖；改后需重新 deploy
+LOG_LEVEL = "silent"
+

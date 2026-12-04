@@ -1,0 +1,26 @@
+services:
+  proxy:
+    image: node:22-alpine
+    container_name: tiny-feedhub-proxy
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    environment:
+      # 必填：Workers 侧 PROXY_TOKEN 必须与此一致（否则 401）
+      PROXY_TOKEN: ${PROXY_TOKEN:?请设置 PROXY_TOKEN}
+      # 建议收紧到实际需要的域名，逗号分隔；留空则允许全部（不推荐）
+      # 注意：探活需要 icanhazip.com / ifconfig.me 在白名单内，否则管理页的
+      # 「测试连通性」会被转发服务以 403 拒绝（表现为「被白名单拦截」）
+      ALLOW_HOSTS: ${ALLOW_HOSTS:-api.bilibili.com,icanhazip.com,ifconfig.me}
+      PORT: 8788
+      TIMEOUT_MS: 30000
+    volumes:
+      - ./server.mjs:/app/server.mjs:ro
+    # 只监听内网 / 回环；Workers 通过公网访问时需要 Tunnel 或反向代理
+    ports:
+      - "0.0.0.0:8788:8788"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8788/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

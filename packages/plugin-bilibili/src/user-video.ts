@@ -1,10 +1,13 @@
 import {
   CredentialError,
+  DAY,
+  DEFAULT_FEED_TTL_SECONDS,
+  HOUR,
   UpstreamError,
   UpstreamRateLimited,
-  definePlugin,
   escapeXml,
   type RouteContext,
+  type RoutePlugin,
 } from '@tiny-feedhub/core'
 import { keyFromUrl, signWbi } from './wbi'
 
@@ -18,12 +21,13 @@ const DEFAULT_PS = 30
 const MAX_PS = 50
 const GATE_ATTEMPTS = 3
 const GATE_DELAY_MS = 1200
-const RENDER_ATTEMPTS = 3
-const WBI_TTL_MS = 12 * 3600 * 1000
-const BUVID_TTL_MS = 30 * 24 * 3600 * 1000
-const KV_HARD_TTL_SECONDS = 30 * 24 * 3600
-const WBI_KV_KEY = 'bili:wbi:v1'
-const BUVID_KV_KEY = 'bili:buvid:v1'
+const GATE_DELAY_JITTER_MS = 800
+const WBI_TTL_MS = 12 * HOUR * 1000
+const BUVID_TTL_MS = 30 * DAY * 1000
+/** 插件私有记录的缓存 key 前缀（存在 Cache API 里，与 feed 响应缓存同一层） */
+const PLUGIN_CACHE_PREFIX = 'https://cache.tiny-feedhub.internal/bili'
+const WBI_CACHE_KEY = 'wbi:v1'
+const BUVID_CACHE_KEY = 'buvid:v1'
 
 interface WbiKeys {
   imgKey: string
@@ -65,20 +69,31 @@ type VideoListOutcome =
   | { kind: 'ok'; body: BilibiliResponse<VlistData> }
   | { kind: 'gate' }
 
-async function readKvJson(ctx: RouteContext, key: string): Promise<unknown> {
-  if (ctx.env.kv === null) return null
+/**
+ * 插件私有缓存：用 Cache API 存 wbi key / buvid，省掉一次 KV 依赖。
+ *
+ * 与 feed 响应缓存的区别：这里存的是凭证类数据，TTL 由调用方按剩余有效期给出。
+ * 失败一律静默——缓存只是优化，拿不到就重新取。
+ */
+async function readCacheJson(ctx: RouteContext, name: string): Promise<unknown> {
+  if (ctx.env.cache === null) return null
   try {
-    const raw = await ctx.env.kv.get(key)
-    return raw === null ? null : (JSON.parse(raw) as unknown)
+    const res = await ctx.env.cache.get(`${PLUGIN_CACHE_PREFIX}/${name}`)
+    return res === undefined ? null : (JSON.parse(await res.text()) as unknown)
   } catch {
     return null
   }
 }
 
-async function writeKvJson(ctx: RouteContext, key: string, value: unknown): Promise<void> {
-  if (ctx.env.kv === null) return
+async function writeCacheJson(ctx: RouteContext, name: string, value: unknown, ttlSeconds: number): Promise<void> {
+  if (ctx.env.cache === null) return
   try {
-    await ctx.env.kv.put(key, JSON.stringify(value), KV_HARD_TTL_SECONDS)
+    await ctx.env.cache.put(
+      `${PLUGIN_CACHE_PREFIX}/${name}`,
+      new Response(JSON.stringify(value), {
+        headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${Math.max(1, Math.floor(ttlSeconds))}` },
+      }),
+    )
   } catch {
     // 缓存写失败不影响主流程
   }
@@ -92,19 +107,8 @@ async function safeJson(res: Response, what: string): Promise<BilibiliResponse<u
   }
 }
 
-/** 浏览器渲染 JSON 接口时，Chrome 会把响应包进 <pre>；解出 JSON，解不出（风控 HTML 页）返回 null */
-function jsonFromHtml(html: string): unknown | null {
-  const start = html.indexOf('{')
-  const end = html.lastIndexOf('}')
-  if (start === -1 || end <= start) return null
-  try {
-    return JSON.parse(html.slice(start, end + 1)) as unknown
-  } catch {
-    return null
-  }
-}
-
-const gateDelay = () => new Promise((resolve) => setTimeout(resolve, GATE_DELAY_MS + Math.random() * 800))
+const gateDelay = () =>
+  new Promise((resolve) => setTimeout(resolve, GATE_DELAY_MS + Math.random() * GATE_DELAY_JITTER_MS))
 const isGateCode = (code: number | undefined) => code === -412 || code === -352
 
 function requestHeaders(ctx: RouteContext, uid: string, cookie: string): Record<string, string> {
@@ -128,12 +132,13 @@ function signArcSearch(uid: string, ps: number, keys: WbiKeys): string {
 }
 
 // ---------------------------------------------------------------------------
-// 直连路径（ctx.renderPage 不存在时）：适用于本机 dev 等未被 bilibili 风控封锁的出口
+// 数据获取：bilibili 风控查的是设备指纹（buvid3/buvid4/b_lsid），不是 IP 也不是浏览器。
+// 普通 fetch + 完整 Cookie 即可；-352 表示缺指纹，由 getBuvid() 补。
 // ---------------------------------------------------------------------------
 
 /** buvid3/buvid4：提升直连过风控概率；spi 带凭证重试，最终失败容忍（返回 null） */
 async function getBuvid(ctx: RouteContext, cookie: string): Promise<Buvid | null> {
-  const cached = (await readKvJson(ctx, BUVID_KV_KEY)) as Buvid | null
+  const cached = (await readCacheJson(ctx, BUVID_CACHE_KEY)) as Buvid | null
   if (cached !== null && typeof cached.b3 === 'string' && typeof cached.b4 === 'string' && cached.expiresAt > Date.now()) {
     return cached
   }
@@ -158,7 +163,7 @@ async function getBuvid(ctx: RouteContext, cookie: string): Promise<Buvid | null
     const b4 = body.data?.b_4
     if (!b3 || !b4) break
     const buvid: Buvid = { b3, b4, expiresAt: Date.now() + BUVID_TTL_MS }
-    await writeKvJson(ctx, BUVID_KV_KEY, buvid)
+    await writeCacheJson(ctx, BUVID_CACHE_KEY, buvid, (buvid.expiresAt - Date.now()) / 1000)
     return buvid
   }
   ctx.log.warn({ buvid: 'unavailable' })
@@ -170,7 +175,7 @@ async function buildCookie(ctx: RouteContext, ensureBuvid: boolean): Promise<str
   const configured = (ctx.env.secrets.BILIBILI_COOKIE ?? '').trim().replace(/;+$/, '')
   if (/buvid3=/.test(configured)) return configured
 
-  const cached = (await readKvJson(ctx, BUVID_KV_KEY)) as Buvid | null
+  const cached = (await readCacheJson(ctx, BUVID_CACHE_KEY)) as Buvid | null
   if (cached !== null && typeof cached.b3 === 'string' && typeof cached.b4 === 'string' && cached.expiresAt > Date.now()) {
     return `${configured}; buvid3=${cached.b3}; buvid4=${cached.b4}; b_nut=${Math.floor(Date.now() / 1000)}`
   }
@@ -183,7 +188,7 @@ async function buildCookie(ctx: RouteContext, ensureBuvid: boolean): Promise<str
 
 async function getWbiKeysDirect(ctx: RouteContext, cookie: string, forceRefresh = false): Promise<WbiKeys> {
   if (!forceRefresh) {
-    const cached = (await readKvJson(ctx, WBI_KV_KEY)) as WbiKeys | null
+    const cached = (await readCacheJson(ctx, WBI_CACHE_KEY)) as WbiKeys | null
     if (
       cached !== null &&
       typeof cached.imgKey === 'string' &&
@@ -220,7 +225,7 @@ async function getWbiKeysDirect(ctx: RouteContext, cookie: string, forceRefresh 
       subKey: keyFromUrl(subUrl),
       expiresAt: Date.now() + WBI_TTL_MS,
     }
-    await writeKvJson(ctx, WBI_KV_KEY, keys)
+    await writeCacheJson(ctx, WBI_CACHE_KEY, keys, (keys.expiresAt - Date.now()) / 1000)
     return keys
   }
   throw new UpstreamRateLimited('bilibili nav 被风控拦截且重试无效：确认 BILIBILI_COOKIE 有效，或稍后重试')
@@ -257,7 +262,7 @@ async function fetchVideoList(
 }
 
 async function loadBodyDirect(ctx: RouteContext, uid: string, ps: number): Promise<BilibiliResponse<VlistData>> {
-  // 第一轮：SESSDATA（+KV 里已缓存的 buvid）直连
+  // 第一轮：SESSDATA（+缓存里已存的 buvid）直连
   const baseCookie = await buildCookie(ctx, false)
   let keys = await getWbiKeysDirect(ctx, baseCookie)
   let outcome = await fetchVideoList(ctx, uid, ps, keys, baseCookie)
@@ -286,77 +291,6 @@ async function loadBodyDirect(ctx: RouteContext, uid: string, ps: number): Promi
     body = outcome.body
   }
   return body
-}
-
-// ---------------------------------------------------------------------------
-// 渲染路径（ctx.renderPage 存在时）：Cloudflare 出口被 bilibili WAF 硬封锁，
-// 普通 fetch 无法到达 API；用 CF 真 Chrome 渲染端点（自动执行 gaia JS 挑战），
-// Cookie 注入浏览器上下文，JSON 响应从 <pre> 包裹中解出。
-// ---------------------------------------------------------------------------
-
-async function getWbiKeysViaRender(ctx: RouteContext, cookie: string, forceRefresh = false): Promise<WbiKeys> {
-  if (!forceRefresh) {
-    const cached = (await readKvJson(ctx, WBI_KV_KEY)) as WbiKeys | null
-    if (
-      cached !== null &&
-      typeof cached.imgKey === 'string' &&
-      typeof cached.subKey === 'string' &&
-      typeof cached.expiresAt === 'number' &&
-      cached.expiresAt > Date.now()
-    ) {
-      return cached
-    }
-  }
-
-  for (let attempt = 1; attempt <= RENDER_ATTEMPTS; attempt++) {
-    const html = await ctx.renderPage!(NAV, { cookies: cookie })
-    const parsed = jsonFromHtml(html) as BilibiliResponse<{ wbi_img?: { img_url?: string; sub_url?: string } }> | null
-    if (parsed === null || isGateCode(parsed.code)) {
-      ctx.log.warn({ gate: `render-nav-${parsed?.code ?? 'html'}`, attempt })
-      if (attempt === RENDER_ATTEMPTS) break
-      await gateDelay()
-      continue
-    }
-    const imgUrl = parsed.data?.wbi_img?.img_url
-    const subUrl = parsed.data?.wbi_img?.sub_url
-    if (!imgUrl || !subUrl) {
-      throw new UpstreamError(`bilibili nav (rendered) returned no wbi keys (code=${parsed.code})`)
-    }
-    const keys: WbiKeys = {
-      imgKey: keyFromUrl(imgUrl),
-      subKey: keyFromUrl(subUrl),
-      expiresAt: Date.now() + WBI_TTL_MS,
-    }
-    await writeKvJson(ctx, WBI_KV_KEY, keys)
-    return keys
-  }
-  throw new UpstreamRateLimited('bilibili nav 被风控拦截（渲染路径）且重试无效：确认 BILIBILI_COOKIE 有效，或稍后重试')
-}
-
-async function loadBodyViaRender(ctx: RouteContext, uid: string, ps: number, cookie: string): Promise<BilibiliResponse<VlistData>> {
-  let keys = await getWbiKeysViaRender(ctx, cookie)
-  let refreshed = false
-
-  for (let attempt = 1; attempt <= RENDER_ATTEMPTS; attempt++) {
-    const query = signArcSearch(uid, ps, keys)
-    const html = await ctx.renderPage!(`${ARC_SEARCH}?${query}`, { cookies: cookie })
-    const parsed = jsonFromHtml(html) as BilibiliResponse<VlistData> | null
-    if (parsed === null || isGateCode(parsed.code)) {
-      // htmlHead 用于日志诊断风控页形态（截断，不含用户数据）
-      ctx.log.warn({ gate: `render-arc-${parsed?.code ?? 'html'}`, attempt, htmlHead: html.slice(0, 80) })
-      if (attempt === RENDER_ATTEMPTS) break
-      await gateDelay()
-      continue
-    }
-    if (parsed.code === -403 && !refreshed) {
-      // wbi key 轮换：强制刷新后重签重试
-      refreshed = true
-      keys = await getWbiKeysViaRender(ctx, cookie, true)
-      continue
-    }
-    return parsed
-  }
-  throw new UpstreamRateLimited('bilibili 风控拦截（渲染路径）且重试无效：确认 BILIBILI_COOKIE 有效，或稍后重试')
 }
 
 // ---------------------------------------------------------------------------
@@ -394,12 +328,14 @@ function toFeedItem(video: VlistItem) {
   }
 }
 
-export const userVideo = definePlugin({
+export const userVideo = {
   name: 'bilibili/user-video',
   path: '/bilibili/user/video/:uid',
-  ttl: 1800,
+  ttl: DEFAULT_FEED_TTL_SECONDS,
   // 数据中心 IP 匿名请求过不了 bilibili 风控门，SESSDATA 是事实上的硬要求
   needSecrets: ['BILIBILI_COOKIE'],
+  // Workers 出口 IP 可能被按段封禁；配了 PROXY_ENDPOINT 时走固定 IP 转发，未配则静默降级
+  needFixedIp: true,
 
   async load(ctx) {
     const uid = ctx.params.uid
@@ -408,11 +344,7 @@ export const userVideo = definePlugin({
       Number.isFinite(requested) && requested > 0 ? Math.min(Math.trunc(requested), MAX_PS) : DEFAULT_PS
     const cookie = (ctx.env.secrets.BILIBILI_COOKIE ?? '').trim().replace(/;+$/, '')
 
-    // CF 等被 bilibili WAF 封锁的出口：走渲染路径；其余走直连路径
-    const body =
-      ctx.renderPage !== undefined
-        ? await loadBodyViaRender(ctx, uid, ps, cookie)
-        : await loadBodyDirect(ctx, uid, ps)
+    const body = await loadBodyDirect(ctx, uid, ps)
 
     if (body.code === -101) {
       throw new CredentialError('BILIBILI_COOKIE 已失效，请更换', 'expired')
@@ -430,4 +362,4 @@ export const userVideo = definePlugin({
       items: videos.map(toFeedItem),
     }
   },
-})
+} satisfies RoutePlugin

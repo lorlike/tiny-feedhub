@@ -1,4 +1,4 @@
-import { definePlugin } from '@tiny-feedhub/core'
+import { DEFAULT_FEED_TTL_SECONDS, type RoutePlugin } from '@tiny-feedhub/core'
 
 const API_BASE = 'https://hacker-news.firebaseio.com/v0'
 const DEFAULT_LIMIT = 30
@@ -15,10 +15,10 @@ interface HNItem {
   by?: string
 }
 
-export const best = definePlugin({
+export const best = {
   name: 'hackernews/best',
   path: '/hackernews/best',
-  ttl: 1800,
+  ttl: DEFAULT_FEED_TTL_SECONDS,
 
   async load(ctx) {
     const requested = Number(ctx.query.get('limit'))
@@ -50,4 +50,4 @@ export const best = definePlugin({
       items,
     }
   },
-})
+} satisfies RoutePlugin

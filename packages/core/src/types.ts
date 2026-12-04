@@ -32,38 +32,23 @@ export interface CacheLike {
   put(key: string, res: Response): Promise<void>
 }
 
-export interface KVLike {
-  get(key: string): Promise<string | null>
-  put(key: string, value: string, ttlSeconds: number): Promise<void>
-}
-
-export interface RenderOptions {
-  /** 以 Cookie 注入浏览器上下文（按渲染目标域名生效），用于需要登录态/设备信任链的站点 */
-  cookies?: string
-}
-
-export interface Renderer {
-  /** 驱动标识（如 'cf-browser-rest' / 'browserless'），供管理页与日志展示 */
-  readonly kind: string
-  render(url: string, opts?: RenderOptions): Promise<string>
-}
-
 export interface UpstreamInit extends RequestInit {
   timeoutMs?: number
   retries?: number
 }
 
 export type UpstreamFetch = (input: string | URL, init?: UpstreamInit) => Promise<Response>
-
 /** 平台适配器产出；业务代码（core/routes）只通过它触达运行时能力 */
 export interface RuntimeEnv {
   secrets: Record<string, string | undefined>
-  /** L1 缓存：Workers = Cache API，Vercel = 进程内 Map */
+  /** 缓存（host 实现：内存 + 磁盘文件） */
   cache: CacheLike | null
-  /** L2 缓存：Workers = KV binding，Vercel = null */
-  kv: KVLike | null
   waitUntil(promise: Promise<unknown>): void
-  renderer: Renderer | null
+  /**
+   * 固定 IP 出口。配置了正向代理时，所有上游请求经它出网；
+   * 为 null 时使用平台默认出口。插件无感知，照常调 `ctx.fetch`。
+   */
+  upstream: UpstreamFetch | null
 }
 
 export interface RouteConfig {
@@ -80,7 +65,6 @@ export interface RouteContext {
   env: RuntimeEnv
   fetch: UpstreamFetch
   parseHtml(res: Response): Promise<CheerioAPI>
-  renderPage?(url: string, opts?: RenderOptions): Promise<string>
   log: Logger
 }
 
@@ -93,7 +77,11 @@ export interface RoutePlugin {
   ttl?: number
   /** 声明所需 Secrets，装配后校验缺失并告警 */
   needSecrets?: string[]
-  /** 声明需要渲染后端 */
-  needRender?: boolean
+  /**
+   * 声明需要固定出口 IP（反爬按 IP 封禁的站点）。
+   * 为 true 时优先使用 `RuntimeEnv.upstream`（正向代理）；
+   * 未配置代理时**静默降级**为平台默认出口并记一条 warn 日志，不阻塞请求。
+   */
+  needFixedIp?: boolean
   load(ctx: RouteContext): Promise<FeedData>
 }

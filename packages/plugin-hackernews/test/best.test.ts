@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createLogger, type RouteContext, type RuntimeEnv } from '@tiny-feedhub/core'
 import { best } from '../src/index'
 
-const env: RuntimeEnv = { secrets: {}, cache: null, kv: null, waitUntil: () => {}, renderer: null }
+const env: RuntimeEnv = { secrets: {}, cache: null, waitUntil: () => {}, upstream: null }
 
 function makeCtx(overrides?: Partial<RouteContext>): RouteContext {
   return {

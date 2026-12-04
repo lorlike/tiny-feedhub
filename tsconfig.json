@@ -9,9 +9,10 @@
     "noEmit": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
+    "jsx": "react-jsx",
     "paths": {
       "@tiny-feedhub/core": ["./packages/core/src/index.ts"]
     }
   },
-  "include": ["src/**/*.ts", "api/**/*.ts", "test/**/*.ts", "vitest.config.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts", "vite.admin.config.ts"]
 }

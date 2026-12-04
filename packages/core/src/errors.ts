@@ -43,13 +43,3 @@ export class CredentialError extends FeedhubError {
     super(message, 503, 'credential_error', { [`cred_${reason}`]: true })
   }
 }
-
-export class RenderUnavailable extends FeedhubError {
-  constructor() {
-    super(
-      'route requires a render backend, but none is configured (set RENDERER_ENDPOINT or bind Browser Rendering)',
-      503,
-      'render_unavailable',
-    )
-  }
-}

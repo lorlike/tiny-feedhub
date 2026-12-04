@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { definePlugin, type RoutePlugin, type RuntimeEnv } from '@tiny-feedhub/core'
+import { type RoutePlugin, type RuntimeEnv } from '@tiny-feedhub/core'
 import { createRegistry } from '../src/registry'
 
 const pluginA: RoutePlugin = {
@@ -8,14 +8,14 @@ const pluginA: RoutePlugin = {
   load: async () => ({ title: 'a', link: '', items: [] }),
 }
 
-const pluginB = definePlugin({
+const pluginB = {
   name: 'b/y',
   path: '/b',
   needSecrets: ['FOO_TOKEN'],
   load: async () => ({ title: 'b', link: '', items: [] }),
-})
+} satisfies RoutePlugin
 
-const env: RuntimeEnv = { secrets: {}, cache: null, kv: null, waitUntil: () => {}, renderer: null }
+const env: RuntimeEnv = { secrets: {}, cache: null, waitUntil: () => {}, upstream: null }
 
 describe('Registry', () => {
   it('matches static and param segments', () => {

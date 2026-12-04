@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createLogger, type KVLike, type RouteContext, type RuntimeEnv } from '@tiny-feedhub/core'
+import { createLogger, type CacheLike, type RouteContext, type RuntimeEnv } from '@tiny-feedhub/core'
 import { userVideo } from '../src/index'
 
 const NAV_BODY = {
@@ -39,14 +39,22 @@ const VLIST_BODY = {
   },
 }
 
-function fakeKV() {
-  const store = new Map<string, string>()
-  const like: KVLike = {
+/** 模拟 Cache API：key 是 URL 字符串，值为 Response；遵循 max-age */
+function fakeCache() {
+  const store = new Map<string, { raw: string; expireAt: number }>()
+  const like: CacheLike = {
     async get(key) {
-      return store.get(key) ?? null
+      const hit = store.get(key)
+      if (hit === undefined) return undefined
+      if (hit.expireAt <= Date.now()) {
+        store.delete(key)
+        return undefined
+      }
+      return new Response(hit.raw, { headers: { 'content-type': 'application/json' } })
     },
-    async put(key, value) {
-      store.set(key, value)
+    async put(key, res) {
+      const maxAge = Number(/max-age=(\d+)/.exec(res.headers.get('cache-control') ?? '')?.[1] ?? 0)
+      store.set(key, { raw: await res.text(), expireAt: Date.now() + maxAge * 1000 })
     },
   }
   return { like, store }
@@ -61,27 +69,19 @@ const isNav = (url: string) => url.includes('/x/web-interface/nav')
 const isSpi = (url: string) => url.includes('finger/spi')
 const isArcSearch = (url: string) => url.includes('/x/space/wbi/arc/search')
 
-interface RenderCall {
-  url: string
-  opts?: { cookies?: string }
-}
-
 /** nav/spi 返回 fixture；arc 由 options.arc 决定（attempt 为 arc 全局请求序号） */
 function makeCtx(options: {
   secrets?: Record<string, string>
-  kv?: KVLike
+  cache?: CacheLike
   arc: (call: FetchCall, attempt: number) => Response
   spi?: (call: FetchCall, attempt: number) => Response
-  renderPage?: (url: string, opts?: { cookies?: string }) => Promise<string>
 }) {
   const calls: FetchCall[] = []
-  const renders: RenderCall[] = []
   const env: RuntimeEnv = {
     secrets: { BILIBILI_COOKIE: 'SESSDATA=fixture-cookie', ...options.secrets },
-    cache: null,
-    kv: options.kv ?? null,
+    cache: options.cache ?? null,
     waitUntil: () => {},
-    renderer: null,
+    upstream: null,
   }
   let arcAttempts = 0
   let spiAttempts = 0
@@ -109,19 +109,12 @@ function makeCtx(options: {
     parseHtml: async () => {
       throw new Error('unused')
     },
-    renderPage:
-      options.renderPage === undefined
-        ? undefined
-        : async (url, opts) => {
-            renders.push({ url, opts })
-            return options.renderPage!(url, opts)
-          },
     log: createLogger({ test: 'plugin-bilibili' }),
   }
   const arcCalls = () => calls.filter((call) => isArcSearch(call.url))
   const spiCalls = () => calls.filter((call) => isSpi(call.url))
   const navCount = () => calls.filter((call) => isNav(call.url)).length
-  return { ctx, calls, fetchMock, arcCalls, spiCalls, navCount, renders }
+  return { ctx, calls, fetchMock, arcCalls, spiCalls, navCount }
 }
 
 describe('bilibili/user-video', () => {
@@ -163,10 +156,10 @@ describe('bilibili/user-video', () => {
     expect(feed.items[1].description).not.toContain('时长')
   })
 
-  it('caches wbi keys in KV across loads (nav once, spi never)', async () => {
-    const kv = fakeKV()
+  it('caches wbi keys in the cache across loads (nav once, spi never)', async () => {
+    const cache = fakeCache()
     const { ctx, navCount, spiCalls } = makeCtx({
-      kv: kv.like,
+      cache: cache.like,
       arc: () => Response.json(VLIST_BODY),
     })
 
@@ -175,7 +168,7 @@ describe('bilibili/user-video', () => {
 
     expect(navCount()).toBe(1)
     expect(spiCalls()).toHaveLength(0)
-    expect(kv.store.has('bili:wbi:v1')).toBe(true)
+    expect(cache.store.has('https://cache.tiny-feedhub.internal/bili/wbi:v1')).toBe(true)
   })
 
   it('falls back to spi buvid after the first round is gated, then succeeds', async () => {
@@ -271,74 +264,3 @@ describe('bilibili/user-video', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 渲染路径（ctx.renderPage 存在）：CF 出口被 WAF 封锁时的浏览器渲染方案
-// ---------------------------------------------------------------------------
-
-const preWrap = (body: unknown) => `<html><body><pre>${JSON.stringify(body)}</pre></body></html>`
-const GATE_HTML = '<html><body>bilibili 412 gate</body></html>'
-
-describe('bilibili/user-video (renderer path)', () => {
-  it('renders nav then signed arc/search and builds FeedData with cookie injection', async () => {
-    const { ctx, renders } = makeCtx({
-      arc: () => Response.json(VLIST_BODY),
-      renderPage: (url) => Promise.resolve(url.includes('/nav') ? preWrap(NAV_BODY) : preWrap(VLIST_BODY)),
-    })
-
-    const feed = await userVideo.load(ctx)
-
-    expect(renders).toHaveLength(2)
-    expect(renders[0]!.url).toBe('https://api.bilibili.com/x/web-interface/nav')
-    expect(renders[0]!.opts?.cookies).toContain('SESSDATA=fixture-cookie')
-    expect(renders[1]!.url).toContain('/x/space/wbi/arc/search?')
-    expect(renders[1]!.url).toMatch(/w_rid=[0-9a-f]{32}$/)
-    expect(renders[1]!.opts?.cookies).toContain('SESSDATA=fixture-cookie')
-
-    expect(feed.title).toBe('测试UP主 的 bilibili 投稿')
-    expect(feed.items).toHaveLength(2)
-    expect(feed.items[0]!.link).toBe('https://www.bilibili.com/video/BV1xx411c7mD')
-  })
-
-  it('retries gate renders (non-JSON html) within attempts', async () => {
-    let arcRenders = 0
-    const { ctx } = makeCtx({
-      arc: () => Response.json(VLIST_BODY),
-      renderPage: (url) => {
-        if (!url.includes('/nav')) {
-          arcRenders += 1
-          if (arcRenders === 1) return Promise.resolve(GATE_HTML)
-        }
-        return Promise.resolve(url.includes('/nav') ? preWrap(NAV_BODY) : preWrap(VLIST_BODY))
-      },
-    })
-
-    const feed = await userVideo.load(ctx)
-    expect(feed.items).toHaveLength(2)
-    expect(arcRenders).toBe(2)
-  })
-
-  it('refreshes wbi keys via render on -403', async () => {
-    let arcRenders = 0
-    const { ctx, renders } = makeCtx({
-      arc: () => Response.json(VLIST_BODY),
-      renderPage: (url) => {
-        if (url.includes('/nav')) return Promise.resolve(preWrap(NAV_BODY))
-        arcRenders += 1
-        return Promise.resolve(arcRenders === 1 ? preWrap({ code: -403, message: '校验失败' }) : preWrap(VLIST_BODY))
-      },
-    })
-
-    const feed = await userVideo.load(ctx)
-    expect(feed.items).toHaveLength(2)
-    // nav 渲染两次：首次 + -403 触发强制刷新
-    expect(renders.filter((render) => render.url.includes('/nav'))).toHaveLength(2)
-  })
-
-  it('throws UpstreamRateLimited when all arc renders are gated', async () => {
-    const { ctx } = makeCtx({
-      arc: () => Response.json(VLIST_BODY),
-      renderPage: (url) => Promise.resolve(url.includes('/nav') ? preWrap(NAV_BODY) : GATE_HTML),
-    })
-
-    await expect(userVideo.load(ctx)).rejects.toMatchObject({ code: 'upstream_rate_limited' })
-  })
-})

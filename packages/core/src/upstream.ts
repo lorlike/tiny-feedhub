@@ -1,3 +1,4 @@
+import { UPSTREAM_RETRIES, UPSTREAM_TIMEOUT_MS } from './constants'
 import { UpstreamError } from './errors'
 import type { UpstreamFetch, UpstreamInit } from './types'
 
@@ -7,11 +8,11 @@ export interface UpstreamDefaults {
   retries?: number
 }
 
-/** fetch 封装：默认 UA/每站点头、超时、网络错误与 5xx 重试 */
+/** fetch 封装：默认 UA / 每站点头、超时、网络错误与 5xx 重试 */
 export function createUpstreamFetch(defaults: UpstreamDefaults = {}): UpstreamFetch {
   return async (input, init = {}) => {
-    const timeoutMs = init.timeoutMs ?? defaults.timeoutMs ?? 15000
-    const retries = Math.max(0, init.retries ?? defaults.retries ?? 1)
+    const timeoutMs = init.timeoutMs ?? defaults.timeoutMs ?? UPSTREAM_TIMEOUT_MS
+    const retries = Math.max(0, init.retries ?? defaults.retries ?? UPSTREAM_RETRIES)
 
     const headers: Record<string, string> = { ...defaults.headers }
     new Headers(init.headers ?? undefined).forEach((value, key) => {
