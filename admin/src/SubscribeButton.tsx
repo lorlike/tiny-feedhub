@@ -107,6 +107,17 @@ export function SubscribeButton({ route }: { route: RouteInfo }) {
     }
   }
 
+  /**
+   * 关闭弹窗时清空输入：参数里可能含 uid 这类标识，没有留着的必要，
+   * 也避免下次打开看到上一次的旧值误以为剪贴板已识别。
+   */
+  const closeDialog = () => {
+    setOpen(false)
+    setValues({})
+    setAutofilled(null)
+    setError(null)
+  }
+
   const onClick = async () => {
     if (params.length === 0) {
       await copy(buildSubscribeUrl(route.subscribePath, {}))
@@ -137,7 +148,7 @@ export function SubscribeButton({ route }: { route: RouteInfo }) {
       </Button>
       {error !== null && <span className="text-xs text-destructive">{error}</span>}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : closeDialog())}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>填写路径参数</DialogTitle>
@@ -171,13 +182,13 @@ export function SubscribeButton({ route }: { route: RouteInfo }) {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
+            <Button variant="outline" onClick={closeDialog}>
               取消
             </Button>
             <Button
               disabled={!ready}
               onClick={async () => {
-                if (await copy(buildSubscribeUrl(route.subscribePath, values))) setOpen(false)
+                if (await copy(buildSubscribeUrl(route.subscribePath, values))) closeDialog()
               }}
             >
               复制

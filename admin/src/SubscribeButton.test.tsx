@@ -152,7 +152,7 @@ describe('SubscribeButton', () => {
     expect(screen.queryByText('已从剪贴板识别')).toBeNull()
   })
 
-  it('已有输入时不读剪贴板覆盖', async () => {
+  it('关闭弹窗后清空输入，重新打开不会串上一次的值', async () => {
     readText.mockResolvedValue('https://space.bilibili.com/111111')
     render(<SubscribeButton route={paramRoute()} />)
 
@@ -161,11 +161,32 @@ describe('SubscribeButton', () => {
     fireEvent.change(screen.getByLabelText('uid'), { target: { value: '222222' } })
     fireEvent.click(screen.getByText('取消'))
 
-    readText.mockClear()
+    // 关闭后换了剪贴板内容：重新打开应为新的识别结果，而不是旧输入
+    readText.mockReset()
     readText.mockResolvedValue('https://space.bilibili.com/333333')
     fireEvent.click(screen.getByText('复制链接'))
 
-    expect(await screen.findByDisplayValue('222222')).toBeDefined()
-    expect(readText).not.toHaveBeenCalled()
+    expect(await screen.findByDisplayValue('333333')).toBeDefined()
+    expect(screen.queryByDisplayValue('222222')).toBeNull()
+  })
+
+  it('复制成功后关闭弹窗同样清空输入', async () => {
+    readText.mockResolvedValue('https://space.bilibili.com/444444')
+    render(<SubscribeButton route={paramRoute()} />)
+
+    fireEvent.click(screen.getByText('复制链接'))
+    await screen.findByDisplayValue('444444')
+    fireEvent.click(screen.getByText('复制'))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByText('填写路径参数')).toBeNull())
+
+    // 剪贴板换成空内容后重开：输入框为空（说明上次的值已被清掉）
+    readText.mockReset()
+    readText.mockResolvedValue('')
+    fireEvent.click(screen.getByRole('button', { name: /已复制|复制链接/ }))
+
+    await screen.findByText('填写路径参数')
+    expect((screen.getByLabelText('uid') as HTMLInputElement).value).toBe('')
   })
 })
