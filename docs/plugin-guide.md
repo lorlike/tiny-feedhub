@@ -1,6 +1,6 @@
 # 插件开发指南
 
-路由组（按站点划分，如 bilibili、zhihu）= 一个 npm 包；**包的具名导出就是插件**。加一个新路由组只需要：建包 → 写 `definePlugin` → 在装配入口 `registry.use()`。本文以 [`packages/plugin-hackernews`](../packages/plugin-hackernews) 为参照实现。
+路由组（按站点划分，如 bilibili、zhihu）= 一个 npm 包；**包的具名导出就是插件**。加一个新路由组只需要：建包 → 写一个 `satisfies RoutePlugin` 的对象 → 在装配入口 `registry.use()`。本文以 [`packages/plugin-hackernews`](../packages/plugin-hackernews) 为参照实现。
 
 ## 1. 包骨架
 
@@ -10,7 +10,7 @@ packages/plugin-<site>/
 ├── tsconfig.json
 ├── src/
 │   ├── index.ts        # 具名导出各插件
-│   ├── <route>.ts      # definePlugin({...})，一文件一路由
+│   ├── <route>.ts      # satisfies RoutePlugin，一文件一路由
 │   └── <私有模块>.ts    # 签名算法等包内实现，不导出
 └── test/               # fixture 测试（断网可跑）
 ```
@@ -31,12 +31,14 @@ packages/plugin-<site>/
 
 **硬性依赖纪律**：只 peer 依赖 `@tiny-feedhub/core`；禁止 import host 层与 hono。fetch、HTML 解析、缓存、Secrets、日志等运行时能力全部经 `RouteContext` 注入——这是插件包能独立分发、可单测的前提。
 
-## 2. `definePlugin` 契约
+## 2. `RoutePlugin` 契约
+
+插件就是一个普通对象，用 `satisfies RoutePlugin` 让 TS 校验字段（`satisfies` 比 `: RoutePlugin` 更好——它保留字面量类型，同时报错位置更准）。
 
 ```ts
-import { definePlugin } from '@tiny-feedhub/core'
+import type { RoutePlugin } from '@tiny-feedhub/core'
 
-export const userVideo = definePlugin({
+export const userVideo = {
   name: 'bilibili/user-video',
   path: '/bilibili/user/video/:uid',
   ttl: 1800,
@@ -44,7 +46,7 @@ export const userVideo = definePlugin({
   async load(ctx) {
     // 抓取 + 解析 → FeedData
   },
-})
+} satisfies RoutePlugin
 ```
 
 | 字段 | 必填 | 说明 |
@@ -53,7 +55,7 @@ export const userVideo = definePlugin({
 | `path` | ✅ | Hono 风格路径模板，`:param` 为路径参数；移植 RSSHub 时保持与 RSSHub 完全一致 |
 | `ttl` | | 插件默认缓存秒数（装配时的 `cfg.ttl` 可覆盖；最终默认 1800）。反爬严的源调大 |
 | `needSecrets` | | 声明所需 Secret 名。缺失时该路由 503（`cred_missing`），**不影响其他路由** |
-| `needRender` | | 声明需要渲染后端；未配置时 503（`render_unavailable`），不会挂起等待 |
+| `needFixedIp` | | 声明需要固定出口 IP。配了 `PROXY_ENDPOINT` 时走代理；未配则**静默降级**为默认出口并记 warn，不阻塞请求 |
 | `load(ctx)` | ✅ | 抓取并解析，返回 `FeedData`。只产出数据——缓存、序列化、鉴权、304 全部由 host 承担 |
 
 ## 3. `RouteContext` 能力
@@ -66,7 +68,6 @@ export const userVideo = definePlugin({
 | `ctx.env.secrets` | 凭证读取，如 `ctx.env.secrets.BILIBILI_COOKIE` |
 | `ctx.fetch(url, init?)` | 带默认 UA、超时（15s，`timeoutMs` 可覆盖）与重试（1 次，网络错误/5xx）的 fetch |
 | `ctx.parseHtml(res)` | cheerio 加载响应，返回 `CheerioAPI` |
-| `ctx.renderPage?(url)` | 渲染后端；仅 `needRender: true` 且后端已配置时存在 |
 | `ctx.log` | 结构化日志，自动带 `route` 字段：`ctx.log.info({ upstreamMs: 120 })` |
 
 返回值 `FeedData`：
