@@ -28,7 +28,7 @@ function pickUpstream(
   if (plugin.needFixedIp !== true) return direct
 
   if (env.upstream === null) {
-    log.warn({ route: plugin.name, fixedIp: 'unavailable', reason: 'PROXY_ENDPOINT 未配置，降级为默认出口' })
+    log.warn({ message: 'PROXY_ENDPOINT 未配置，降级为默认出口', route: plugin.name, fixedIp: 'unavailable' })
     return direct
   }
   return env.upstream

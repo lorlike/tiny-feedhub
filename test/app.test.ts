@@ -510,7 +510,7 @@ describe('needFixedIp', () => {
     // 降级后走全局 fetch，请求不被阻塞
     expect(fetchMock).toHaveBeenCalled()
     // 有一条明确的降级告警，便于发现「以为走代理其实没走」
-    const line = warn.mock.calls.map((c) => String(c[0])).join('\n')
+    const line = warn.mock.calls.map((c) => JSON.stringify(c[0])).join('\n')
     expect(line).toContain('fixedIp')
     expect(line).toContain('降级')
     warn.mockRestore()

@@ -24,7 +24,7 @@ export function cacheMiddleware() {
     const cached = await cache.get(key)
 
     if (cached !== null && isFresh(cached)) {
-      log.info({ cache: 'hit', status: 200 })
+      log.info({ message: 'cache hit', cache: 'hit', status: 200 })
       c.res = servePayload(c, cached)
       return
     }
@@ -34,15 +34,16 @@ export function cacheMiddleware() {
     const failure = c.get('payloadError')
     if (failure !== undefined) {
       log.error({
+        message: failure instanceof Error ? failure.message : String(failure),
         status: failure instanceof FeedhubError ? failure.status : 500,
-        reason: failure instanceof Error ? failure.message : String(failure),
+        ...(failure instanceof Error && failure.stack !== undefined ? { stack: failure.stack } : {}),
       })
       throw failure
     }
 
     const payload = c.get('payload')
     await cache.put(key, payload)
-    log.info({ cache: 'miss', status: 200, ttl: c.get('ttl') })
+    log.info({ message: 'cache miss', cache: 'miss', status: 200, ttl: c.get('ttl') })
     c.res = servePayload(c, payload)
   }
 }
