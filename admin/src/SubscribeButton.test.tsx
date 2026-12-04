@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { SubscribeButton, buildSubscribeUrl, paramNames } from './SubscribeButton'
+import { SubscribeButton, buildSubscribeUrl, extractUid, paramNames } from './SubscribeButton'
 import type { RouteInfo } from './types'
 
 const route = (over: Partial<RouteInfo> = {}): RouteInfo => ({
@@ -15,11 +15,22 @@ const route = (over: Partial<RouteInfo> = {}): RouteInfo => ({
   ...over,
 })
 
+const paramRoute = (over: Partial<RouteInfo> = {}): RouteInfo =>
+  route({
+    name: 'bilibili/user-video',
+    path: '/bilibili/user/video/:uid',
+    subscribePath: '/k/bilibili/user/video/:uid',
+    ...over,
+  })
+
 const writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined)
+const readText = vi.fn<() => Promise<string>>(async () => '')
 
 beforeEach(() => {
   writeText.mockClear()
-  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  readText.mockReset()
+  readText.mockResolvedValue('')
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText, readText }, configurable: true })
 })
 
 afterEach(() => {
@@ -27,7 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('paramNames / buildSubscribeUrl', () => {
+describe('paramNames / buildSubscribeUrl / extractUid', () => {
   it('提取路径参数并去重', () => {
     expect(paramNames('/bilibili/user/video/:uid')).toEqual(['uid'])
     expect(paramNames('/a/:x/b/:y/:x')).toEqual(['x', 'y'])
@@ -40,6 +51,19 @@ describe('paramNames / buildSubscribeUrl', () => {
     )
     expect(buildSubscribeUrl('/k/search/:q', { q: 'a b/c' })).toBe('http://localhost:3000/k/search/a%20b%2Fc')
   })
+
+  it('extractUid 从空间链接/纯数字里取 mid', () => {
+    expect(
+      extractUid('https://space.bilibili.com/3546765536004490?spm_id_from=333.1387.follow.user_card.click'),
+    ).toBe('3546765536004490')
+    expect(extractUid('https://space.bilibili.com/206214')).toBe('206214')
+    expect(extractUid('https://www.bilibili.com/space/206214?x=1')).toBe('206214')
+    expect(extractUid('  206214\n')).toBe('206214')
+    // 无关内容不瞎猜
+    expect(extractUid('https://example.com/abc')).toBeNull()
+    expect(extractUid('uid: 206214')).toBeNull()
+    expect(extractUid('')).toBeNull()
+  })
 })
 
 describe('SubscribeButton', () => {
@@ -49,20 +73,11 @@ describe('SubscribeButton', () => {
     fireEvent.click(screen.getByText('复制链接'))
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('http://localhost:3000/k/hackernews/best'))
-    // 复制成功后短暂反馈
     expect(await screen.findByText('已复制')).toBeDefined()
   })
 
   it('有路径参数时弹出表单，填全之前不能复制', async () => {
-    render(
-      <SubscribeButton
-        route={route({
-          name: 'bilibili/user-video',
-          path: '/bilibili/user/video/:uid',
-          subscribePath: '/k/bilibili/user/video/:uid',
-        })}
-      />,
-    )
+    render(<SubscribeButton route={paramRoute()} />)
 
     fireEvent.click(screen.getByText('复制链接'))
 
@@ -82,11 +97,7 @@ describe('SubscribeButton', () => {
   })
 
   it('输入为空（仅空格）时仍视为未填', async () => {
-    render(
-      <SubscribeButton
-        route={route({ path: '/bilibili/user/video/:uid', subscribePath: '/k/bilibili/user/video/:uid' })}
-      />,
-    )
+    render(<SubscribeButton route={paramRoute()} />)
 
     fireEvent.click(screen.getByText('复制链接'))
     await screen.findByText('填写路径参数')
@@ -103,5 +114,58 @@ describe('SubscribeButton', () => {
 
     expect(await screen.findByText('denied')).toBeDefined()
     expect(screen.queryByText('已复制')).toBeNull()
+  })
+
+  it('从剪贴板识别 b 站空间链接，自动填入 uid 并给出提示', async () => {
+    readText.mockResolvedValue(
+      'https://space.bilibili.com/3546765536004490?spm_id_from=333.1387.follow.user_card.click',
+    )
+
+    render(<SubscribeButton route={paramRoute()} />)
+    fireEvent.click(screen.getByText('复制链接'))
+
+    expect(await screen.findByDisplayValue('3546765536004490')).toBeDefined()
+    expect(screen.getByText('已从剪贴板识别')).toBeDefined()
+    // 自动填全 → 复制按钮直接可用
+    expect(screen.getByText('复制').closest('button')!.disabled).toBe(false)
+  })
+
+  it('剪贴板里是纯数字也能识别', async () => {
+    readText.mockResolvedValue('  206214\n')
+
+    render(<SubscribeButton route={paramRoute()} />)
+    fireEvent.click(screen.getByText('复制链接'))
+
+    expect(await screen.findByDisplayValue('206214')).toBeDefined()
+  })
+
+  it('剪贴板没权限或内容无关时保持空白，不报错', async () => {
+    readText.mockRejectedValue(new Error('NotAllowedError'))
+
+    render(<SubscribeButton route={paramRoute()} />)
+    fireEvent.click(screen.getByText('复制链接'))
+
+    await screen.findByText('填写路径参数')
+    const input = screen.getByLabelText('uid') as HTMLInputElement
+    expect(input.value).toBe('')
+    expect(screen.queryByText(/NotAllowedError/)).toBeNull()
+    expect(screen.queryByText('已从剪贴板识别')).toBeNull()
+  })
+
+  it('已有输入时不读剪贴板覆盖', async () => {
+    readText.mockResolvedValue('https://space.bilibili.com/111111')
+    render(<SubscribeButton route={paramRoute()} />)
+
+    fireEvent.click(screen.getByText('复制链接'))
+    await screen.findByDisplayValue('111111')
+    fireEvent.change(screen.getByLabelText('uid'), { target: { value: '222222' } })
+    fireEvent.click(screen.getByText('取消'))
+
+    readText.mockClear()
+    readText.mockResolvedValue('https://space.bilibili.com/333333')
+    fireEvent.click(screen.getByText('复制链接'))
+
+    expect(await screen.findByDisplayValue('222222')).toBeDefined()
+    expect(readText).not.toHaveBeenCalled()
   })
 })

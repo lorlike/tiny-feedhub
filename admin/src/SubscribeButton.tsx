@@ -25,6 +25,31 @@ export function buildSubscribeUrl(template: string, values: Record<string, strin
   return `${window.location.origin}${path}`
 }
 
+/** 能从剪贴板内容里识别的参数名（bilibili 空间链接 / 纯数字 → mid） */
+const UID_PARAMS = new Set(['uid', 'mid'])
+
+/**
+ * 从剪贴板文本里提取 bilibili 用户 id。
+ * 支持三种输入：空间链接（带不带 spm 都行）、`bilibili.com/space/<mid>`、纯数字。
+ */
+export function extractUid(text: string): string | null {
+  const trimmed = text.trim()
+  const matched = /space\.bilibili\.com\/(\d+)/i.exec(trimmed) ?? /bilibili\.com\/space\/(\d+)/i.exec(trimmed)
+  if (matched?.[1] !== undefined) return matched[1]
+  if (/^\d{3,}$/.test(trimmed)) return trimmed
+  return null
+}
+
+/** 读剪贴板；无权限/不支持/用户拒绝时静默返回 null（不打断主流程） */
+async function readClipboardText(): Promise<string | null> {
+  try {
+    if (navigator.clipboard?.readText === undefined) return null
+    return await navigator.clipboard.readText()
+  } catch {
+    return null
+  }
+}
+
 /**
  * 写剪贴板。`navigator.clipboard` 只在安全上下文可用，
  * 本地 http 预览或老浏览器回退到 textarea + execCommand。
@@ -56,6 +81,8 @@ export function SubscribeButton({ route }: { route: RouteInfo }) {
   const [values, setValues] = useState<Record<string, string>>({})
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** 本次弹窗里从剪贴板自动填入的参数名（用于给个提示） */
+  const [autofilled, setAutofilled] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => () => {
@@ -86,7 +113,19 @@ export function SubscribeButton({ route }: { route: RouteInfo }) {
       return
     }
     setError(null)
+    setAutofilled(null)
     setOpen(true)
+
+    // 常见姿势：从 bilibili 复制空间链接，直接粘贴的话还得手删 spm 参数，
+    // 这里读一次剪贴板把 uid 抠出来（仅在字段为空时填，不覆盖用户输入）。
+    const target = params.find((name) => UID_PARAMS.has(name))
+    if (target === undefined || (values[target] ?? '').trim() !== '') return
+
+    const text = await readClipboardText()
+    const uid = text === null ? null : extractUid(text)
+    if (uid === null) return
+    setValues((prev) => ({ ...prev, [target]: uid }))
+    setAutofilled(target)
   }
 
   const ready = params.every((name) => (values[name] ?? '').trim() !== '')
@@ -117,8 +156,12 @@ export function SubscribeButton({ route }: { route: RouteInfo }) {
                     id={id}
                     value={values[name] ?? ''}
                     placeholder={`例如 ${name === 'uid' ? '206214' : name}`}
-                    onChange={(event) => setValues((prev) => ({ ...prev, [name]: event.target.value }))}
+                    onChange={(event) => {
+                      if (autofilled === name) setAutofilled(null)
+                      setValues((prev) => ({ ...prev, [name]: event.target.value }))
+                    }}
                   />
+                  {autofilled === name && <p className="text-xs text-muted-foreground">已从剪贴板识别</p>}
                 </div>
               )
             })}
