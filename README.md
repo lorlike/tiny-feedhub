@@ -1,5 +1,7 @@
 # tiny-feedhub
 
+[![CI](https://github.com/lorlike/tiny-feedhub/actions/workflows/ci.yml/badge.svg)](https://github.com/lorlike/tiny-feedhub/actions/workflows/ci.yml)
+
 轻量 RSS feed 生成服务（RSSHub 替代品），TypeScript + Hono，部署在 Cloudflare Workers，供 Miniflux 订阅。
 
 **设计取向**：只实现你实际订阅的路由；路由组 = 独立 npm 包 = 插件，手动装配；运行时依赖仅 `hono` + `cheerio` + `@noble/hashes`；在 Workers 免费额度内运行。
@@ -163,3 +165,7 @@ packages/plugin-bilibili/   路由组插件（/bilibili/user/video/:uid，wbi �
 admin/          管理页源码（React）
 test/           host 集成测试（鉴权/缓存/304/错误透传）
 ```
+
+## 许可
+
+[MIT](./LICENSE) © 2026 lorlike

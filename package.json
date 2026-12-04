@@ -2,6 +2,7 @@
   "name": "tiny-feedhub",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@12.15.0",
   "type": "module",
   "description": "Tiny RSS feed generator (RSSHub replacement) for serverless, consumed by Miniflux",
   "engines": {
