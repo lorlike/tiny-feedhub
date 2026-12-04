@@ -276,7 +276,7 @@ async function loadBodyDirect(ctx: RouteContext, uid: string, ps: number): Promi
   }
   if (outcome.kind === 'gate') {
     throw new UpstreamRateLimited(
-      'bilibili 风控拦截（412/-412/-352）且重试无效：确认 BILIBILI_COOKIE 有效（SESSDATA），或配置渲染后端',
+      'bilibili 风控拦截（412/-412/-352）且重试无效：确认 BILIBILI_COOKIE 有效（设备指纹 buvid3/buvid4/b_lsid），或稍后重试',
     )
   }
 
