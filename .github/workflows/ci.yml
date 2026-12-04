@@ -22,9 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 版本从 package.json 的 packageManager 读取（两处同时声明会报 ERR_PNPM_BAD_PM_VERSION）
       - uses: pnpm/action-setup@v4
-        with:
-          version: 12
 
       - uses: actions/setup-node@v4
         with:
