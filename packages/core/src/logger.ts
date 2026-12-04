@@ -8,10 +8,26 @@ import type { LogFields, Logger } from './types'
  * - `info` / `warn` / `error` → 本地开发用，只输出该级别及以上
  *
  * 输出形态是**对象**而非 JSON 字符串，原因见下方 `emit()` 注释。
+ * `time` 字段固定输出 GMT+8（带 `+08:00` 偏移）。
  */
 export type LogLevel = 'silent' | 'info' | 'warn' | 'error'
 
 const LEVELS: LogLevel[] = ['silent', 'info', 'warn', 'error']
+
+/**
+ * 日志时间戳的固定时区偏移：GMT+8（无夏令时，固定值即可）。
+ *
+ * `toISOString()` 永远输出 UTC（`...Z`），阅读时要把 13:53 在心里加 8 小时，
+ * 排障时很容易看错日期。这里保留 ISO 8601 的偏移量（`+08:00`），
+ * 既显示本地时间，又不丢时区信息（不同于去掉后缀的裸时间串）。
+ * Workers Logs 自带的 `$workers.timestamp` 仍是 UTC，不受影响。
+ */
+const LOG_TZ_OFFSET_MINUTES = 8 * 60
+
+function logTimestamp(now: Date = new Date()): string {
+  const shifted = new Date(now.getTime() + LOG_TZ_OFFSET_MINUTES * 60_000)
+  return shifted.toISOString().replace('Z', '+08:00')
+}
 
 export function parseLogLevel(raw: string | undefined): LogLevel {
   const value = raw?.trim().toLowerCase()
@@ -30,7 +46,7 @@ function isEnabled(current: LogLevel, level: Exclude<LogLevel, 'silent'>): boole
 export function createLogger(base: LogFields = {}, level: LogLevel = 'silent'): Logger {
   const emit = (target: Exclude<LogLevel, 'silent'>, fields: LogFields) => {
     if (!isEnabled(level, target)) return
-    const event: LogFields = { level: target, time: new Date().toISOString(), ...base, ...fields }
+    const event: LogFields = { level: target, time: logTimestamp(), ...base, ...fields }
     // 直接传对象，不要 JSON.stringify：
     // Workers Logs 会把每个 key 拆成可查询/可聚合的索引字段；
     // 先转成字符串的话整行只落在 message 里，只能全文匹配。

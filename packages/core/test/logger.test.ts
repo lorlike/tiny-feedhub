@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createLogger, parseLogLevel } from '../src/logger'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -15,6 +16,19 @@ describe('createLogger', () => {
     expect(typeof event).toBe('object')
     expect(event).toMatchObject({ level: 'info', route: 'hackernews/best', cache: 'miss', status: 200 })
     expect(event.time).toEqual(expect.any(String))
+  })
+
+  it('time 字段固定输出 GMT+8（保留 +08:00 偏移，不丢时区）', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-04T13:53:14.253Z'))
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+
+    createLogger({}, 'info').info({ cache: 'hit' })
+
+    expect(log.mock.calls[0]![0]).toMatchObject({ time: '2026-12-04T21:53:14.253+08:00' })
+    // ISO 8601 可直接被 new Date() 解析回同一时刻
+    const event = log.mock.calls[0]![0] as { time: string }
+    expect(new Date(event.time).toISOString()).toBe('2026-12-04T13:53:14.253Z')
   })
 
   it('字段扁平展开，嵌套 base 与 fields 后字段可覆盖', () => {

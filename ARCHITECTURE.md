@@ -248,7 +248,7 @@ host（部署单元）──▶ @tiny-feedhub/plugin-* ──peer──▶ @tiny
 | `CredentialError` | 503 | Cookie 失效 / Secrets 缺失（日志标 `cred_expired`/`cred_missing`） |
 | `UpstreamRateLimited` | 429 | 上游限流；有 stale 值则回退 stale |
 
-- **日志默认静默**：`LOG_LEVEL` 未设置或 `silent` 时零输出（生产无查看手段，也无需求）。本地调试在 `.env` 设 `LOG_LEVEL=info` 即可，`wrangler dev` 控制台会按对象多行打印：`{ level, time, route, message, cache: 'hit'|'miss', ttl, status }`。级别：`error` > `warn` > `info`。
+- **日志默认静默**：`LOG_LEVEL` 未设置或 `silent` 时零输出（生产无查看手段，也无需求）。本地调试在 `.env` 设 `LOG_LEVEL=info` 即可，`wrangler dev` 控制台会按对象多行打印：`{ level, time, route, message, cache: 'hit'|'miss', ttl, status }`。级别：`error` > `warn` > `info`。`time` 固定为 GMT+8 的 ISO 8601（`2026-12-04T21:53:14.253+08:00`）——保留偏移量，既能直读本地时间也不丢时区；Workers Logs 自带的 `$workers.timestamp` 仍是 UTC。
 - **输出对象而非 JSON 字符串**：Workers Logs 会把对象的每个 key 拆成可查询/可聚合的索引字段（可按 `status`、`cache`、`route` 过滤与分组）；先 `JSON.stringify` 再打印则整行只进 `message`，只能全文匹配。同时避免把 `Error` 放进对象（会被序列化成 `{}`），堆栈单独作为 `stack` 字段传出。
 
 ## 11. 构建、测试与 CI
