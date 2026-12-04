@@ -6,7 +6,7 @@ export type LoadState =
   | { kind: 'ready'; data: RoutesResponse }
   | { kind: 'error'; message: string }
 
-/** 拉取 `/api/routes`。管理端不做鉴权，路由数据本身不含敏感信息。 */
+/** 拉取 `/api/routes`。鉴权在边缘（Cloudflare Access）；路由数据本身不含敏感信息。 */
 export function useRoutes() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
 

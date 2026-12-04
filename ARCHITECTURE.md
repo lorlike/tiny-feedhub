@@ -50,7 +50,7 @@ sequenceDiagram
     W-->>M: 200 XML / 304 Not Modified
 ```
 
-1. **auth**：`ACCESS_KEY` 已配置时，feed 端点仅接受 `/:key/<route>` 前缀形式；未配置则全公开。管理端点 `/api/routes`、`/api/proxy-check` 与 `/admin` **不做鉴权**（只暴露路由元信息与代理连通性，不含凭证值）。
+1. **auth**：`ACCESS_KEY` 已配置时，feed 端点仅接受 `/:key/<route>` 前缀形式；未配置则全公开。管理页在根路由 `/`，其数据端点 `/api/routes`、`/api/proxy-check` 由 **Cloudflare Access** 在边缘保护（未登录 302 到 IdP），Worker 内不再做鉴权；Access 侧对 `/<ACCESS_KEY>/*`、`/health`、`/favicon.*` 配了 public 覆盖，feed 请求不受影响。
 2. **路由匹配**：registry 按装配的路径模板匹配；首段若是 key 则剥离后再匹配。
 3. **缓存命中**：直接进入条件请求判断，不打上游。
 4. **未命中**：执行插件 `load()`，core 负责 RSS 序列化，随后写入 Cache API。

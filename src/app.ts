@@ -9,7 +9,7 @@ import {
   type RuntimeEnv,
 } from '@tiny-feedhub/core'
 import type { Registry } from './registry'
-import { ADMIN_PATH, HEALTH_PATH, PROXY_PROBE_PATH, ROUTES_API_PATH } from './constants'
+import { ADMIN_PATH, HEALTH_PATH, LEGACY_ADMIN_PATH, PROXY_PROBE_PATH, ROUTES_API_PATH } from './constants'
 import { cacheMiddleware } from './http/cache'
 import { prepareMiddleware } from './http/prepare'
 import { resolveMiddleware } from './http/resolve'
@@ -66,11 +66,18 @@ export function createApp(getEnv: EnvFactory, registry: Registry): Hono<AppEnv> 
   app.get('/favicon.ico', (c) => c.redirect('/favicon.svg', 302))
 
   // --- 管理端点：静态路径，注册在 feed 链路之前（中间件不拦截） ---
+  //
+  // 鉴权不在这里做：根路由与 /api/* 由 Cloudflare Access 保护（边缘拦截，
+  // 未登录直接 302 到 IdP），见 README「管理面板」。
+  // Access 侧对 feed 路由（/<ACCESS_KEY>/*）与 /health 配了 public 覆盖，
+  // 故阅读器不受影响。
   app.get(ADMIN_PATH, (c) => c.html(adminHtml()))
 
+  // 旧书签兼容
+  app.get(LEGACY_ADMIN_PATH, (c) => c.redirect(ADMIN_PATH, 302))
 
-  // 管理端点不做鉴权：只暴露路由元信息（名称/路径/TTL/缺失的 Secret 名），
-  // 不含任何凭证值。若需收紧，由反向代理层（basic auth / IP 白名单）处理。
+  // 管理端点本身不做鉴权（由 Cloudflare Access 在边缘完成）：只暴露路由元信息
+  // （名称/路径/TTL/缺失的 Secret 名），不含任何凭证值。
   app.get(ROUTES_API_PATH, (c) => {
     const env = getEnv(c)
     const proxyConfigured = env.upstream !== null

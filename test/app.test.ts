@@ -315,12 +315,19 @@ describe('admin & routes api', () => {
     return { app: createApp(() => env, registry) }
   }
 
-  it('serves the admin page as html', async () => {
+  it('serves the admin page at the root route', async () => {
     const { app } = makeAdminApp({ accessKey: 'k' })
-    const res = await app.request('https://feed.test/admin')
+    const res = await app.request('https://feed.test/')
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toContain('text/html')
     expect(await res.text()).toContain('tiny-feedhub 路由管理')
+  })
+
+  it('旧路径 /admin 302 到根路由', async () => {
+    const { app } = makeAdminApp({ accessKey: 'k' })
+    const res = await app.request('https://feed.test/admin')
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/')
   })
 
   it('GET /api/routes 不做鉴权（即使配置了 ACCESS_KEY）', async () => {

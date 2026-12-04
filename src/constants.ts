@@ -6,8 +6,11 @@
  * - 这里：host 自己知道、插件不该知道的东西（内部端点路径等）
  */
 
-/** 管理页路径 */
-export const ADMIN_PATH = '/admin'
+/** 管理页路径（根路由；外层由 Cloudflare Access 保护） */
+export const ADMIN_PATH = '/'
+
+/** 旧链接：302 到根路由 */
+export const LEGACY_ADMIN_PATH = '/admin'
 
 /** 路由元数据 JSON 端点（管理页消费） */
 export const ROUTES_API_PATH = '/api/routes'
