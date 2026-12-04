@@ -6,6 +6,7 @@ import type { RouteInfo } from './types'
 const route = (over: Partial<RouteInfo> = {}): RouteInfo => ({
   name: 'bilibili/user-video',
   path: '/bilibili/user/video/:uid',
+  subscribePath: '/k/bilibili/user/video/:uid',
   ttl: 1800,
   needSecrets: ['BILIBILI_COOKIE'],
   missingSecrets: [],

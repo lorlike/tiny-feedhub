@@ -1,4 +1,5 @@
 import type { RouteInfo } from './types'
+import { SubscribeButton } from './SubscribeButton'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import {
@@ -49,6 +50,7 @@ export function RoutesTable({ routes }: { routes: RouteInfo[] }) {
             <TableHead>凭证</TableHead>
             <TableHead>固定 IP</TableHead>
             <TableHead>vars</TableHead>
+            <TableHead>订阅</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -69,6 +71,9 @@ export function RoutesTable({ routes }: { routes: RouteInfo[] }) {
               </TableCell>
               <TableCell className="text-xs text-muted-foreground">
                 <span className="font-mono">{route.vars ? JSON.stringify(route.vars) : '—'}</span>
+              </TableCell>
+              <TableCell>
+                <SubscribeButton route={route} />
               </TableCell>
             </TableRow>
           ))}

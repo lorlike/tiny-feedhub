@@ -81,9 +81,13 @@ export function createApp(getEnv: EnvFactory, registry: Registry): Hono<AppEnv> 
   app.get(ROUTES_API_PATH, (c) => {
     const env = getEnv(c)
     const proxyConfigured = env.upstream !== null
+    // 订阅链接 = /<ACCESS_KEY><route path>；未配置 key（公开模式）则不带前缀
+    const key = env.secrets.ACCESS_KEY
+    const keyPrefix = key === undefined || key === '' ? '' : `/${key}`
     const routes = registry.list().map((mount) => ({
       name: mount.plugin.name,
       path: mount.plugin.path,
+      subscribePath: `${keyPrefix}${mount.plugin.path}`,
       ttl: mount.cfg.ttl ?? mount.plugin.ttl ?? DEFAULT_FEED_TTL_SECONDS,
       needSecrets: mount.plugin.needSecrets ?? [],
       missingSecrets: (mount.plugin.needSecrets ?? []).filter((name) => !env.secrets[name]),

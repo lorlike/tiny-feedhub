@@ -345,6 +345,7 @@ describe('admin & routes api', () => {
       routes: Array<{
         name: string
         path: string
+        subscribePath: string
         ttl: number
         needSecrets: string[]
         missingSecrets: string[]
@@ -357,13 +358,25 @@ describe('admin & routes api', () => {
 
     const secured = data.routes.find((route) => route.name === 'test/secured')!
     expect(secured.path).toBe('/test/secured')
+    // 订阅链接模板已经含 ACCESS_KEY 前缀，管理页只需替换 :param
+    expect(secured.subscribePath).toBe('/k/test/secured')
     expect(secured.needSecrets).toEqual(['FOO_TOKEN'])
     expect(secured.missingSecrets).toEqual(['FOO_TOKEN'])
     expect(data.routes.find((route) => route.name === 'hackernews/best')).toMatchObject({
       ttl: 1800,
       needSecrets: [],
       missingSecrets: [],
+      subscribePath: '/k/hackernews/best',
     })
+  })
+
+  it('未配置 ACCESS_KEY（公开模式）时订阅路径不带前缀', async () => {
+    const { app } = makeAdminApp({ secrets: {} })
+    const data = (await (await app.request('https://feed.test/api/routes')).json()) as {
+      routes: Array<{ name: string; subscribePath: string }>
+    }
+
+    expect(data.routes.find((route) => route.name === 'test/secured')!.subscribePath).toBe('/test/secured')
   })
 
   it('system.proxy 反映是否配置了固定 IP 代理', async () => {

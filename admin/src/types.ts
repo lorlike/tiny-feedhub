@@ -9,6 +9,11 @@ export interface RouteInfo {
   needFixedIp: boolean
   /** 实际是否经代理出网（needFixedIp && 代理已配置） */
   usingFixedIp: boolean
+  /**
+   * 订阅路径模板（已包含 ACCESS_KEY 前缀，如 `/k/bilibili/user/video/:uid`）。
+   * 客户端拼上 `location.origin` 并替换 `:param` 即可得到订阅链接。
+   */
+  subscribePath: string
   vars?: Record<string, string>
 }
 

@@ -8,6 +8,7 @@ const sample: RoutesResponse = {
     {
       name: 'bilibili/user-video',
       path: '/bilibili/user/video/:uid',
+      subscribePath: '/k/bilibili/user/video/:uid',
       ttl: 3600,
       needSecrets: ['BILIBILI_COOKIE'],
       missingSecrets: [],
