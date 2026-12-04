@@ -114,7 +114,7 @@ fixture + 假 ctx，断网可跑（完整示例见 [`packages/plugin-hackernews/
 import { createLogger, type RouteContext, type RuntimeEnv } from '@tiny-feedhub/core'
 import { best } from '../src/index'
 
-const env: RuntimeEnv = { secrets: {}, cache: null, kv: null, waitUntil: () => {}, renderer: null }
+const env: RuntimeEnv = { secrets: {}, cache: null, waitUntil: () => {}, upstream: null }
 
 function makeCtx(overrides?: Partial<RouteContext>): RouteContext {
   return {
@@ -136,6 +136,8 @@ it('builds FeedData', async () => {
 ```
 
 建议覆盖：正常解析、可选字段缺省、`limit` 等自有 query 参数的行为。
+
+**vitest 陷阱**：`Response` 的 body 只能读一次。重试类用例用 `mockImplementation` 每次返回新的 `Response`，否则第二次断言拿到空 body。
 
 ## 6. 装配与体积
 

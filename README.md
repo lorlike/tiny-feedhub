@@ -6,10 +6,11 @@
 
 | 文档 | 内容 |
 |---|---|
-| [HANDOFF.md](./HANDOFF.md) | **交接文档：现状、Secrets 状态、踩坑记录、下一步（新会话先读）** |
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | 架构蓝图：模块、接口、数据流、缓存策略 |
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | 架构蓝图：模块、接口、数据流、缓存策略、踩坑记录 |
 | [docs/plugin-guide.md](./docs/plugin-guide.md) | 插件开发指南（加路由必读） |
 | [docker/proxy/README.md](./docker/proxy/README.md) | 固定 IP 转发服务（Docker，跑在自己的服务器） |
+
+生产入口：**`https://feedhub.lorlike.dpdns.org`**（自定义域）。`tiny-feedhub.lorlike-me.workers.dev` 仍指向同一 Worker，但部分地区 DNS 污染，仅作应急入口。
 
 ## 当前状态（M0 ✅ / M1 ✅）
 
@@ -35,6 +36,8 @@ pnpm test              # core 单测 + 插件 fixture + host 集成（真实联�
 pnpm test:real         # 真实 API 联调（COOKIE 自动读 .env）
 pnpm typecheck
 pnpm dev               # wrangler dev（本地模拟 Cache API）
+LOG_LEVEL=info pnpm dev # 临时开日志（或写进 .env）
+pnpm check:size        # 产物体积（dry-run，当前 ~262 KiB gzip / 上限 1 MiB）
 ```
 
 本地访问（`.env` 设了 `ACCESS_KEY=dev-access-key` 时）：
@@ -90,6 +93,15 @@ feed 端点只接受路径前缀形式：
 https://feedhub.lorlike.dpdns.org/<ACCESS_KEY>/hackernews/best
 https://feedhub.lorlike.dpdns.org/<ACCESS_KEY>/bilibili/user/video/206214
 ```
+
+当前已装配的路由（唯一清单在 `src/routes/index.ts`）：
+
+| 路径 | 插件包 | TTL | 凭证 |
+|---|---|---|---|
+| `/hackernews/best` | plugin-hackernews | 默认 1800 | 无 |
+| `/bilibili/user/video/:uid` | plugin-bilibili | 3600 | `BILIBILI_COOKIE` |
+
+已订 UID：`206214`（灵茶山艾府）、`3546765536004490`（阳子YoungZi）。
 
 `?key=` 不被 feed 端点接受——把 key 放 query 会留在日志与 Referer 里。
 

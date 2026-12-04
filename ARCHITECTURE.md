@@ -1,7 +1,7 @@
 # tiny-feedhub 架构设计
 
 > 本文是实施蓝图：模块划分、核心接口、数据流、缓存策略与部署形态。
-> 现状与交接信息见 [HANDOFF.md](./HANDOFF.md)，使用与部署见 [README.md](./README.md)。
+> 现状与踩坑记录见下文（尤其 §9 凭证与签名），使用与部署见 [README.md](./README.md)。
 
 ## 1. 总体原则
 
@@ -235,6 +235,8 @@ host（部署单元）──▶ @tiny-feedhub/plugin-* ──peer──▶ @tiny
 - 仓库中只允许出现占位符；真实值只能存在于 Cloudflare Secret 与本地 `.env` / `.dev.vars`（两者已 gitignore）。
 - 本地开发用 `.env`（wrangler dev 与 vitest 共用），无需区分两类。
 - **Bilibili wbi**：插件包内私有模块 `packages/plugin-bilibili/src/wbi.ts`。key 从 nav 接口获取，按 mixinKeyEncTab 重排后与 MD5 组合签名；wbi key 与 buvid 缓存在 Cache API（12h / 30d）。
+- **Bilibili 端点选择**：`recArchivesByKeywords` 已废弃（恒 `-400`）；投稿列表走 `/x/space/wbi/arc/search` + 最小参数（`mid`/`ps`/`tid`/`pn`/`keyword`/`order=pubdate`/`platform=web`/`web_location=1550101`/`order_avoided=true`），`dm_img_*` 不需要。
+- **wbi 实现校验**：混淆表与线上 `bili-header.umd.js` 提取的表逐位核对；MD5 用 `@noble/hashes`（不自研密码学原语），`md5.test.ts` 保留对 `node:crypto` 的差分测试。
 - **Bilibili 风控的真实要求**（实测）：查**设备指纹**（`buvid3`/`buvid4`/`b_lsid`），本机出口下不查 IP、不需要浏览器。普通 `fetch` + 完整 Cookie 即可；`-352` = 缺指纹，由 `getBuvid()` 调 `spi` 接口补。`SESSDATA` 过期不影响公开投稿列表。
 - **固定 IP 出口**：Workers 出口 IP 可能被按段封禁，故 bilibili 插件声明 `needFixedIp: true`。配了 `PROXY_ENDPOINT` 时把请求转发到自建服务（Workers 的 `fetch` 不支持自定义 dispatcher，无法走标准正向代理，故用「目标 URL 放 body」的反向代理形态）；未配则静默降级并记 warn。部署见 [docker/proxy/README.md](./docker/proxy/README.md)。
 - **失效告警**：凭证类失败抛 `CredentialError`（HTTP 503），日志带 `cred_expired: true` 与路由名；Cookie 过期看日志的明确信号后手动更换。
@@ -285,3 +287,9 @@ CI（GitHub Actions）：PR 跑 `pnpm -r typecheck && pnpm -r test`（workspace 
 | M1 Bilibili | `bilibili/user-video`（wbi + Cookie） | 真实 UP 主订阅稳定输出，wbi key 日轮换正常 |
 | M2 知乎 | 热榜/收藏夹（先无凭证实测，被墙再上 zse-96/Cookie） | 真实账号 7 天无风控 |
 | M4（可选）发布 | changesets + `pnpm publish` 发 npm | 他人可在自己的 host 里 `pnpm add @tiny-feedhub/plugin-*` 直接使用 |
+
+### 待办（未排期）
+
+- **公众号源**：无直连方案（搜狗路线验证码风控严重），需 wewe-rss 类辅助或独立小服务，待决策。
+- **管理页增强**：`CachePayload` 增加 itemCount，展示每路由缓存新鲜度；「强制刷新」按钮。
+- **产物瘦身**：管理页产物 227 KiB（gzip 71 KiB）占 Worker 产物 27%，换 `preact/compat` 可降到约 12 KiB。
