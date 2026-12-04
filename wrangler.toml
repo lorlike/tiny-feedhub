@@ -33,7 +33,7 @@ binding = "ASSETS"
 # 访问 token；留空 = 公开访问（不推荐）
 # ACCESS_KEY = "change-me"
 
-# 日志级别：silent（默认，生产零输出）/ info / warn / error
-# 本地调试时改这里或用 .env 覆盖；改后需重新 deploy
-LOG_LEVEL = "silent"
+# 日志级别：silent（关闭所有业务日志）/ info / warn / error。
+# 线上开 info：请求级结构化日志进 Workers Logs，字段（route/cache/status/ttl）可查询。
+LOG_LEVEL = "info"
 
