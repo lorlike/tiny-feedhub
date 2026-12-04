@@ -319,7 +319,11 @@ function toFeedItem(video: VlistItem) {
     pubDate: video.created !== undefined ? new Date(video.created * 1000) : undefined,
     author: video.author,
     description: [
-      pic !== undefined && pic !== '' ? `<p><img src="${escapeXml(pic)}"></p>` : undefined,
+      // bilibili 图床校验 Referer：带外站 Referer 会返回 403，
+      // referrerpolicy="no-referrer" 让阅读器/浏览器发图时完全不带 Referer
+      pic !== undefined && pic !== ''
+        ? `<p><img src="${escapeXml(pic)}" referrerpolicy="no-referrer"></p>`
+        : undefined,
       meta !== '' ? `<p>${escapeXml(meta)}</p>` : undefined,
       descriptionText !== '' ? descriptionText : undefined,
     ]

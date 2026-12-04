@@ -145,7 +145,10 @@ describe('bilibili/user-video', () => {
     expect(first.guid).toBe('bilibili-BV1xx411c7mD')
     expect(first.pubDate).toBeInstanceOf(Date)
     expect(first.author).toBe('测试UP主')
-    expect(first.description).toContain('<img src="https://i0.hdslb.com/bfs/archive/cover.jpg">')
+    // bilibili 图床有防盗链：img 必须带 referrerpolicy="no-referrer"
+    expect(first.description).toContain(
+      '<img src="https://i0.hdslb.com/bfs/archive/cover.jpg" referrerpolicy="no-referrer">',
+    )
     expect(first.description).toContain('时长 4:12')
     expect(first.description).toContain('播放 12345')
     expect(first.description).toContain('弹幕 67')
